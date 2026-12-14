@@ -1,0 +1,2772 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Petits Montélégeois">
+    <meta name="theme-color" content="#FAF5EC">
+    <title>Le Carnet des Petits Montélégeois</title>
+
+    <!-- Google Fonts : Fredoka (titres ronds et chaleureux) & Nunito (textes doux) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Nunito', 'sans-serif'],
+                        display: ['Fredoka', 'sans-serif'],
+                    },
+                    colors: {
+                        linen: '#FAF5EC',
+                        warmwhite: '#FFFDF9',
+                        sand: '#EBE0D0',
+                        honey: '#D4A373',
+                        birch: '#EAD7C0',
+                        bark: '#433831',
+                        taupe: '#7F7166',
+                        sage: {
+                            light: '#E8F2EA',
+                            DEFAULT: '#6E9275',
+                            dark: '#4E7055',
+                        },
+                        apricot: {
+                            light: '#FFF1E4',
+                            DEFAULT: '#E08E52',
+                        },
+                        sun: {
+                            light: '#FEF7DF',
+                            DEFAULT: '#D9A02E',
+                        },
+                        peach: {
+                            light: '#FDECE8',
+                            DEFAULT: '#D66D5B',
+                        },
+                        skysoft: {
+                            light: '#EAF3F7',
+                            DEFAULT: '#5E8FA3',
+                        }
+                    },
+                    boxShadow: {
+                        warm: '0 8px 24px -6px rgba(139, 108, 76, 0.12), 0 2px 6px -2px rgba(139, 108, 76, 0.06)',
+                        pill: '0 12px 30px -6px rgba(67, 56, 49, 0.18)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Supabase JS v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        body {
+            background-color: #FAF5EC;
+            color: #433831;
+            font-family: 'Nunito', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        .safe-top { padding-top: env(safe-area-inset-top, 0px); }
+        .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 8px); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        button, a, input, select, textarea { touch-action: manipulation; }
+
+        @keyframes sheetUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .sheet-up { animation: sheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        @keyframes breathe {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+        .dot-breathe { animation: breathe 2.4s ease-in-out infinite; }
+
+        /* Roulette tactile de sélection d'heure (style iOS) */
+        .wheel-col {
+            scroll-snap-type: y mandatory;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+        }
+        .wheel-item {
+            height: 44px;
+            scroll-snap-align: center;
+            scroll-snap-stop: normal;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-linen text-bark antialiased selection:bg-sage-light selection:text-sage-dark">
+
+    <!-- Conteneur principal mobile-first -->
+    <div id="app" class="max-w-lg mx-auto min-h-screen bg-linen relative flex flex-col">
+        <div class="flex-1 flex flex-col items-center justify-center p-8 text-center">
+            <div class="w-20 h-20 rounded-[28px] bg-sage-light border-2 border-birch flex items-center justify-center text-sage mb-4 shadow-warm">
+                <i data-lucide="book-open" class="w-10 h-10"></i>
+            </div>
+            <h1 class="font-display font-bold text-2xl text-bark leading-tight">Le Carnet des Petits Montélégeois</h1>
+            <p class="text-taupe text-sm mt-2">Connexion à Supabase...</p>
+        </div>
+    </div>
+
+    <!-- Tiroir Bottom-Sheet / Modale -->
+    <div id="sheet-root"></div>
+
+    <!-- Lightbox photo plein écran -->
+    <div id="lightbox-root"></div>
+
+    <!-- Notifications Toast -->
+    <div id="toast-root" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <script type="module">
+        // =========================================================================
+        // 1. CONFIGURATION SUPABASE (STOCKAGE & TEMPS RÉEL)
+        // =========================================================================
+        const APP_NAME = 'Le Carnet des Petits Montélégeois';
+        const SUPABASE_URL = 'https://wqbklpxhavenpqndxbar.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxYmtscHhoYXZlbnBxbmR4YmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjY0ODAsImV4cCI6MjExMjE0MjQ4MH0.rVhn54m7BCIZdknrff5XArY0eAYJ6AKQpOsXz3R5sgo';
+
+        const isSupabaseConfigured =
+            Boolean(SUPABASE_URL) &&
+            Boolean(SUPABASE_ANON_KEY) &&
+            !SUPABASE_URL.includes('VOTRE_URL') &&
+            !SUPABASE_ANON_KEY.includes('VOTRE_CLE');
+
+        let supabaseClient = null;
+        if (isSupabaseConfigured && window.supabase && typeof window.supabase.createClient === 'function') {
+            try {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            } catch (e) {
+                console.warn("Impossible d'initialiser Supabase:", e);
+                supabaseClient = null;
+            }
+        }
+
+        const SUPABASE_SQL_SCHEMA = `-- 1. Création des tables : Le Carnet des Petits Montélégeois
+create table if not exists public.app_settings (
+  id text primary key,
+  nounou_pin text not null default '1234',
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.children (
+  id text primary key,
+  name text not null,
+  badge text default '',
+  mascot text default '🦊',
+  color int default 0,
+  sort_order int default 0,
+  habits jsonb default '{}'::jsonb,
+  stocks jsonb default '[]'::jsonb,
+  emergency_contacts jsonb default '[]'::jsonb,
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.parents (
+  id text primary key,
+  name text not null,
+  code text not null,
+  child_ids jsonb default '[]'::jsonb,
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.daily_logs (
+  id text primary key,
+  child_id text not null,
+  date text not null,
+  meals jsonb default '{}'::jsonb,
+  bottles jsonb default '[]'::jsonb,
+  events jsonb default '[]'::jsonb,
+  parent_notes jsonb default '{}'::jsonb,
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.photos (
+  id text primary key,
+  child_id text not null,
+  date text not null,
+  time text,
+  timestamp bigint,
+  caption text default '',
+  data_url text not null,
+  created_at timestamptz default now()
+);
+
+-- 2. Accorder les permissions SQL aux rôles Supabase (corrige l'erreur 42501)
+grant usage on schema public to anon, authenticated;
+grant all on table public.app_settings, public.children, public.parents, public.daily_logs, public.photos to anon, authenticated;
+
+-- 3. Activer la synchronisation temps réel (Realtime)
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'app_settings') then
+    alter publication supabase_realtime add table public.app_settings;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'children') then
+    alter publication supabase_realtime add table public.children;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'parents') then
+    alter publication supabase_realtime add table public.parents;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'daily_logs') then
+    alter publication supabase_realtime add table public.daily_logs;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'photos') then
+    alter publication supabase_realtime add table public.photos;
+  end if;
+end $$;
+
+-- 4. Autoriser l'accès via la clé publique anon (accès protégé par code PIN dans l'app)
+alter table public.app_settings enable row level security;
+alter table public.children enable row level security;
+alter table public.parents enable row level security;
+alter table public.daily_logs enable row level security;
+alter table public.photos enable row level security;
+
+drop policy if exists "public_all_settings" on public.app_settings;
+drop policy if exists "public_all_children" on public.children;
+drop policy if exists "public_all_parents" on public.parents;
+drop policy if exists "public_all_logs" on public.daily_logs;
+drop policy if exists "public_all_photos" on public.photos;
+
+create policy "public_all_settings" on public.app_settings for all to anon, authenticated using (true) with check (true);
+create policy "public_all_children" on public.children for all to anon, authenticated using (true) with check (true);
+create policy "public_all_parents" on public.parents for all to anon, authenticated using (true) with check (true);
+create policy "public_all_logs" on public.daily_logs for all to anon, authenticated using (true) with check (true);
+create policy "public_all_photos" on public.photos for all to anon, authenticated using (true) with check (true);`;
+
+        // =========================================================================
+        // 2. DONNÉES PAR DÉFAUT (JULIO EN PREMIER + 6 ENFANTS)
+        // =========================================================================
+        const LOCAL_STORAGE_KEY = 'petits_montelegeois_data_v1';
+        const SESSION_STORAGE_KEY = 'petits_montelegeois_session_v1';
+
+        const MASCOTS = ['🦁', '🦊', '🐰', '🦌', '🦔', '🐻', '🐿️', '🐨', '🐼', '🐥', '🐝', '🐢'];
+        const CHILD_PALETTES = [
+            { bg: 'bg-sun-light', border: 'border-sun/40', text: 'text-bark' },
+            { bg: 'bg-sage-light', border: 'border-sage/35', text: 'text-sage-dark' },
+            { bg: 'bg-apricot-light', border: 'border-apricot/35', text: 'text-bark' },
+            { bg: 'bg-skysoft-light', border: 'border-skysoft/35', text: 'text-bark' },
+            { bg: 'bg-peach-light', border: 'border-peach/35', text: 'text-bark' },
+            { bg: 'bg-birch/60', border: 'border-honey/45', text: 'text-bark' },
+        ];
+
+        function createDefaultStocks() {
+            return [
+                { id: 'couches', label: 'Couches', category: 'hygiene', status: 'ok' },
+                { id: 'liniment', label: 'Liniment', category: 'hygiene', status: 'ok' },
+                { id: 'coton', label: 'Coton', category: 'hygiene', status: 'ok' },
+                { id: 'serum', label: 'Sérum physiologique', category: 'hygiene', status: 'ok' },
+                { id: 'creme', label: 'Crème change', category: 'hygiene', status: 'ok' },
+                { id: 'body', label: 'Body', category: 'vetements', status: 'ok' },
+                { id: 'tenue', label: 'Tenue de rechange', category: 'vetements', status: 'ok' },
+                { id: 'chaussettes', label: 'Chaussettes', category: 'vetements', status: 'ok' },
+            ];
+        }
+
+        function createDefaultSeed() {
+            const kids = [
+                { id: 'julio', name: 'Julio', badge: 'Test Déc.', mascot: '🦁', color: 0, sortOrder: 0, parentName: 'Parents de Julio (Test)', code: '0000' },
+                { id: 'hadrien', name: 'Hadrien', badge: '', mascot: '🦊', color: 1, sortOrder: 1, parentName: "Parents d'Hadrien", code: '1111' },
+                { id: 'candice', name: 'Candice', badge: '', mascot: '🐰', color: 2, sortOrder: 2, parentName: 'Parents de Candice', code: '2222' },
+                { id: 'olivia', name: 'Olivia', badge: '', mascot: '🦌', color: 3, sortOrder: 3, parentName: "Parents d'Olivia", code: '3333' },
+                { id: 'agathe', name: 'Agathe', badge: '', mascot: '🦔', color: 4, sortOrder: 4, parentName: "Parents d'Agathe", code: '4444' },
+                { id: 'victoria', name: 'Victoria', badge: '', mascot: '🐻', color: 5, sortOrder: 5, parentName: 'Parents de Victoria', code: '5555' },
+                { id: 'alba', name: 'Alba', badge: '', mascot: '🐿️', color: 1, sortOrder: 6, parentName: "Parents d'Alba", code: '6666' },
+            ];
+
+            return {
+                config: { nounouPin: '1234' },
+                children: kids.map(k => ({
+                    id: k.id,
+                    name: k.name,
+                    badge: k.badge,
+                    mascot: k.mascot,
+                    color: k.color,
+                    sortOrder: k.sortOrder,
+                    habits: {
+                        food: '',
+                        sleep: '',
+                        allergies: '',
+                        notes: ''
+                    },
+                    stocks: createDefaultStocks(),
+                    emergencyContacts: [
+                        { id: 'c1', relation: 'Maman', name: '', phone: '' },
+                        { id: 'c2', relation: 'Papa', name: '', phone: '' }
+                    ]
+                })),
+                parents: kids.map(k => ({
+                    id: 'p_' + k.id,
+                    name: k.parentName,
+                    code: k.code,
+                    childIds: [k.id]
+                })),
+                logs: {},
+                photos: []
+            };
+        }
+
+        // =========================================================================
+        // 3. UTILITAIRES DATES, TEXTE, ROULETTE D'HEURE & IMAGES
+        // =========================================================================
+        function getTodayStr() {
+            const d = new Date();
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function getNowTime() {
+            const d = new Date();
+            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function shiftDate(dateStr, deltaDays) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d + deltaDays);
+            return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        }
+
+        function formatDateFr(dateStr) {
+            const today = getTodayStr();
+            if (dateStr === today) return "Aujourd'hui";
+            if (dateStr === shiftDate(today, -1)) return 'Hier';
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            const formatted = dt.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+            return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function uid(prefix = 'id') {
+            return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        }
+
+        function showToast(message, type = 'success') {
+            const root = document.getElementById('toast-root');
+            if (!root) return;
+            const el = document.createElement('div');
+            const styles = type === 'error'
+                ? 'bg-peach text-white'
+                : type === 'info'
+                    ? 'bg-bark text-warmwhite'
+                    : 'bg-sage-dark text-white';
+            el.className = `${styles} px-4 py-3 rounded-2xl shadow-pill text-sm font-bold text-center pointer-events-auto transition-all duration-200`;
+            el.textContent = message;
+            root.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-6px)';
+                setTimeout(() => el.remove(), 220);
+            }, 2600);
+        }
+
+        function refreshIcons() {
+            try {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons();
+                }
+            } catch (_) {}
+        }
+
+        function copyTextFallback(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return ok;
+        }
+
+        async function copyToClipboard(text) {
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                }
+            } catch (_) {}
+            try {
+                return copyTextFallback(text);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        function compressImageFile(file, maxDim = 960, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Lecture image impossible'));
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('Image invalide'));
+                    img.onload = () => {
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // --- Composant Roulette tactile Heures : Minutes (style iOS) ---
+        function parseTimeParts(timeStr) {
+            const fallback = getNowTime();
+            const raw = (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr)) ? timeStr : fallback;
+            const [h, m] = raw.split(':').map(Number);
+            return {
+                h: isNaN(h) ? 12 : Math.max(0, Math.min(23, h)),
+                m: isNaN(m) ? 0 : Math.max(0, Math.min(59, m))
+            };
+        }
+
+        function renderTimeWheelField(fieldId, label, initialTime, options = {}) {
+            const { isAuto = true, startOpen = false } = options;
+            const safeTime = (initialTime && /^\d{2}:\d{2}$/.test(initialTime)) ? initialTime : getNowTime();
+            const hoursHtml = Array.from({ length: 24 }, (_, h) => {
+                const hh = String(h).padStart(2, '0');
+                return `<button type="button" onclick="window.wheelPick('${fieldId}', 'h', ${h})" class="wheel-item w-full flex items-center justify-center font-display font-bold text-xl text-bark">${hh}</button>`;
+            }).join('');
+            const minsHtml = Array.from({ length: 60 }, (_, m) => {
+                const mm = String(m).padStart(2, '0');
+                return `<button type="button" onclick="window.wheelPick('${fieldId}', 'm', ${m})" class="wheel-item w-full flex items-center justify-center font-display font-bold text-xl text-bark">${mm}</button>`;
+            }).join('');
+
+            return `
+            <div class="bg-linen border border-birch rounded-2xl p-3">
+                <input type="hidden" id="${fieldId}" value="${safeTime}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-taupe">${escapeHtml(label)}</span>
+                        <span id="${fieldId}_display" class="font-display font-bold text-lg text-bark bg-warmwhite border border-sand px-2.5 py-0.5 rounded-xl">${safeTime}</span>
+                        ${isAuto ? `<span id="${fieldId}_auto" class="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-sage-light text-sage-dark">Auto</span>` : ''}
+                    </div>
+                    <button type="button" onclick="window.toggleTimeWheel('${fieldId}')" id="${fieldId}_toggle" class="text-xs font-bold text-sage-dark bg-warmwhite border border-birch px-3 py-1.5 rounded-xl active:scale-95 transition">
+                        ${startOpen ? 'Fermer ▴' : 'Modifier ▾'}
+                    </button>
+                </div>
+
+                <div id="${fieldId}_panel" class="${startOpen ? '' : 'hidden'} mt-3 pt-3 border-t border-sand/80">
+                    <!-- Raccourcis rapides -->
+                    <div class="grid grid-cols-4 gap-1.5 mb-3">
+                        <button type="button" onclick="window.nudgeTimeWheel('${fieldId}', -15)" class="py-1.5 rounded-xl bg-warmwhite border border-sand text-xs font-bold text-bark active:scale-95">-15m</button>
+                        <button type="button" onclick="window.nudgeTimeWheel('${fieldId}', -5)" class="py-1.5 rounded-xl bg-warmwhite border border-sand text-xs font-bold text-bark active:scale-95">-5m</button>
+                        <button type="button" onclick="window.setWheelNow('${fieldId}')" class="py-1.5 rounded-xl bg-sage-light border border-sage/30 text-xs font-bold text-sage-dark active:scale-95">Maintenant</button>
+                        <button type="button" onclick="window.nudgeTimeWheel('${fieldId}', 5)" class="py-1.5 rounded-xl bg-warmwhite border border-sand text-xs font-bold text-bark active:scale-95">+5m</button>
+                    </div>
+
+                    <!-- Double roulette tactile -->
+                    <div class="relative bg-warmwhite border border-birch rounded-2xl overflow-hidden h-[132px] grid grid-cols-[1fr_auto_1fr] items-center">
+                        <div class="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 h-[44px] rounded-xl bg-sage-light/70 border border-sage/25"></div>
+
+                        <div id="${fieldId}_h" onscroll="window.onWheelScroll('${fieldId}')" class="wheel-col no-scrollbar relative z-10 h-[132px] overflow-y-auto">
+                            <div class="h-[44px]"></div>
+                            ${hoursHtml}
+                            <div class="h-[44px]"></div>
+                        </div>
+
+                        <div class="relative z-10 font-display font-bold text-xl text-sage-dark px-1">:</div>
+
+                        <div id="${fieldId}_m" onscroll="window.onWheelScroll('${fieldId}')" class="wheel-col no-scrollbar relative z-10 h-[132px] overflow-y-auto">
+                            <div class="h-[44px]"></div>
+                            ${minsHtml}
+                            <div class="h-[44px]"></div>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-taupe text-center mt-1.5">Faites glisser ou touchez les chiffres</p>
+                </div>
+            </div>`;
+        }
+
+        function syncWheelScrollPosition(fieldId, smooth = false) {
+            const input = document.getElementById(fieldId);
+            const hCol = document.getElementById(`${fieldId}_h`);
+            const mCol = document.getElementById(`${fieldId}_m`);
+            if (!input || !hCol || !mCol) return;
+            const { h, m } = parseTimeParts(input.value);
+            const behavior = smooth ? 'smooth' : 'auto';
+            hCol.scrollTo({ top: h * 44, behavior });
+            mCol.scrollTo({ top: m * 44, behavior });
+        }
+
+        function setWheelValue(fieldId, h, m, smooth = true) {
+            const hh = String((h + 24) % 24).padStart(2, '0');
+            const mm = String((m + 60) % 60).padStart(2, '0');
+            const val = `${hh}:${mm}`;
+            const input = document.getElementById(fieldId);
+            const display = document.getElementById(`${fieldId}_display`);
+            const autoBadge = document.getElementById(`${fieldId}_auto`);
+            if (input) input.value = val;
+            if (display) display.textContent = val;
+            if (autoBadge) autoBadge.classList.add('hidden');
+            syncWheelScrollPosition(fieldId, smooth);
+        }
+
+        const wheelTimers = {};
+        window.onWheelScroll = (fieldId) => {
+            clearTimeout(wheelTimers[fieldId]);
+            wheelTimers[fieldId] = setTimeout(() => {
+                const hCol = document.getElementById(`${fieldId}_h`);
+                const mCol = document.getElementById(`${fieldId}_m`);
+                if (!hCol || !mCol) return;
+                const h = Math.max(0, Math.min(23, Math.round(hCol.scrollTop / 44)));
+                const m = Math.max(0, Math.min(59, Math.round(mCol.scrollTop / 44)));
+                const val = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+                const input = document.getElementById(fieldId);
+                const display = document.getElementById(`${fieldId}_display`);
+                const autoBadge = document.getElementById(`${fieldId}_auto`);
+                if (input && input.value !== val) {
+                    input.value = val;
+                    if (display) display.textContent = val;
+                    if (autoBadge) autoBadge.classList.add('hidden');
+                }
+            }, 60);
+        };
+
+        window.wheelPick = (fieldId, part, val) => {
+            const input = document.getElementById(fieldId);
+            if (!input) return;
+            const cur = parseTimeParts(input.value);
+            if (part === 'h') setWheelValue(fieldId, val, cur.m, true);
+            else setWheelValue(fieldId, cur.h, val, true);
+        };
+
+        window.nudgeTimeWheel = (fieldId, deltaMin) => {
+            const input = document.getElementById(fieldId);
+            if (!input) return;
+            const cur = parseTimeParts(input.value);
+            let total = (cur.h * 60 + cur.m + deltaMin + 1440) % 1440;
+            setWheelValue(fieldId, Math.floor(total / 60), total % 60, true);
+        };
+
+        window.setWheelNow = (fieldId) => {
+            const now = parseTimeParts(getNowTime());
+            setWheelValue(fieldId, now.h, now.m, true);
+            const autoBadge = document.getElementById(`${fieldId}_auto`);
+            if (autoBadge) autoBadge.classList.remove('hidden');
+        };
+
+        window.toggleTimeWheel = (fieldId) => {
+            const panel = document.getElementById(`${fieldId}_panel`);
+            const btn = document.getElementById(`${fieldId}_toggle`);
+            if (!panel) return;
+            const willOpen = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden');
+            if (btn) btn.textContent = willOpen ? 'Fermer ▴' : 'Modifier ▾';
+            if (willOpen) {
+                requestAnimationFrame(() => syncWheelScrollPosition(fieldId, false));
+            }
+        };
+
+        // =========================================================================
+        // 4. ÉTAT DE L'APPLICATION
+        // =========================================================================
+        const state = {
+            ready: false,
+            syncMode: supabaseClient ? 'supabase' : 'local',
+            syncStatus: 'connecting',
+            lastSyncError: null,
+            role: null,               // null | 'nounou' | 'parent'
+            loggedParent: null,
+            pinBuffer: '',
+            pinError: false,
+            showDemoCodes: false,
+            nounouTab: 'journal',     // 'journal' | 'familles'
+            parentTab: 'today',       // 'today' | 'fiche'
+            mealTab: 'lunch',         // 'lunch' | 'snack' | 'bottle'
+            activityTab: 'nap',       // 'nap' | 'activity'
+            selectedChildId: null,
+            selectedDate: getTodayStr(),
+            accordionOpen: false,
+            config: { nounouPin: '1234' },
+            children: [],
+            parents: [],
+            logs: {},
+            photos: []
+        };
+
+        function getSortedChildren() {
+            return [...state.children].sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+        }
+
+        function getSelectedChild() {
+            return state.children.find(c => c.id === state.selectedChildId) || getSortedChildren()[0] || null;
+        }
+
+        function getLogKey(childId, dateStr) {
+            return `${childId}_${dateStr}`;
+        }
+
+        function getDailyLog(childId, dateStr) {
+            const key = getLogKey(childId, dateStr);
+            if (!state.logs[key]) {
+                return {
+                    id: key,
+                    childId,
+                    date: dateStr,
+                    meals: {},
+                    bottles: [],
+                    events: [],
+                    parentNotes: {}
+                };
+            }
+            const l = state.logs[key];
+            return {
+                id: key,
+                childId,
+                date: dateStr,
+                meals: l.meals || {},
+                bottles: Array.isArray(l.bottles) ? l.bottles : [],
+                events: Array.isArray(l.events) ? l.events : [],
+                parentNotes: l.parentNotes || {}
+            };
+        }
+
+        function getChildPhotosForDate(childId, dateStr) {
+            return state.photos
+                .filter(p => p.childId === childId && p.date === dateStr)
+                .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        }
+
+        // =========================================================================
+        // 5. PERSISTANCE & SYNCHRONISATION TEMPS RÉEL (SUPABASE)
+        // =========================================================================
+        let realtimeChannel = null;
+        let autoSyncInterval = null;
+        let lastDataFingerprint = '';
+        let bc = null;
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                bc = new BroadcastChannel('petits_montelegeois_sync_v1');
+            }
+        } catch (_) {
+            bc = null;
+        }
+
+        function saveSession() {
+            try {
+                if (!state.role) {
+                    localStorage.removeItem(SESSION_STORAGE_KEY);
+                    return;
+                }
+                localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+                    role: state.role,
+                    parentId: state.loggedParent?.id || null,
+                    selectedChildId: state.selectedChildId || null
+                }));
+            } catch (_) {}
+        }
+
+        function restoreSession() {
+            try {
+                const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (saved?.role === 'nounou') {
+                    state.role = 'nounou';
+                    const sorted = getSortedChildren();
+                    state.selectedChildId = (saved.selectedChildId && sorted.some(c => c.id === saved.selectedChildId))
+                        ? saved.selectedChildId
+                        : (sorted[0]?.id || null);
+                } else if (saved?.role === 'parent' && saved.parentId) {
+                    const parent = state.parents.find(p => p.id === saved.parentId);
+                    if (parent && parent.childIds?.length > 0) {
+                        state.role = 'parent';
+                        state.loggedParent = parent;
+                        state.selectedChildId = (saved.selectedChildId && parent.childIds.includes(saved.selectedChildId))
+                            ? saved.selectedChildId
+                            : parent.childIds[0];
+                    }
+                }
+            } catch (_) {}
+        }
+
+        function computeDataFingerprint(data) {
+            try {
+                return JSON.stringify({
+                    c: data.config,
+                    ch: data.children,
+                    p: data.parents,
+                    l: data.logs,
+                    ph: (data.photos || []).map(x => x.id)
+                });
+            } catch (_) {
+                return String(Date.now());
+            }
+        }
+
+        function applyFullPayload(data) {
+            if (!data) return false;
+            const nextFingerprint = computeDataFingerprint(data);
+            const changed = nextFingerprint !== lastDataFingerprint;
+            lastDataFingerprint = nextFingerprint;
+
+            state.config = data.config || { nounouPin: '1234' };
+            state.children = Array.isArray(data.children) ? data.children : [];
+            state.parents = Array.isArray(data.parents) ? data.parents : [];
+            state.logs = data.logs || {};
+            state.photos = Array.isArray(data.photos) ? data.photos : [];
+
+            const sorted = getSortedChildren();
+            if (state.role === 'parent' && state.loggedParent) {
+                const refreshed = state.parents.find(p => p.id === state.loggedParent.id);
+                if (refreshed) state.loggedParent = refreshed;
+                if (!state.selectedChildId || !(state.loggedParent.childIds || []).includes(state.selectedChildId)) {
+                    state.selectedChildId = state.loggedParent.childIds?.[0] || null;
+                }
+            } else if (!state.selectedChildId || !sorted.some(c => c.id === state.selectedChildId)) {
+                state.selectedChildId = sorted[0]?.id || null;
+            }
+            return changed;
+        }
+
+        function persistLocalState() {
+            const payload = {
+                config: state.config,
+                children: state.children,
+                parents: state.parents,
+                logs: state.logs,
+                photos: state.photos
+            };
+            lastDataFingerprint = computeDataFingerprint(payload);
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
+            } catch (_) {}
+            try {
+                if (bc) bc.postMessage({ type: 'sync', payload });
+            } catch (_) {}
+        }
+
+        function loadLocalData() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.children) && parsed.children.length > 0) {
+                        applyFullPayload(parsed);
+                        return;
+                    }
+                }
+            } catch (_) {}
+            const seed = createDefaultSeed();
+            applyFullPayload(seed);
+            persistLocalState();
+        }
+
+        function mapChildToDb(c) {
+            return {
+                id: c.id,
+                name: c.name,
+                badge: c.badge || '',
+                mascot: c.mascot || '🦊',
+                color: c.color ?? 0,
+                sort_order: c.sortOrder ?? 0,
+                habits: c.habits || {},
+                stocks: c.stocks || [],
+                emergency_contacts: c.emergencyContacts || [],
+                updated_at: new Date().toISOString()
+            };
+        }
+
+        function mapChildFromDb(r) {
+            return {
+                id: r.id,
+                name: r.name,
+                badge: r.badge || '',
+                mascot: r.mascot || '🦊',
+                color: r.color ?? 0,
+                sortOrder: r.sort_order ?? 0,
+                habits: r.habits || { food: '', sleep: '', allergies: '', notes: '' },
+                stocks: Array.isArray(r.stocks) && r.stocks.length > 0 ? r.stocks : createDefaultStocks(),
+                emergencyContacts: Array.isArray(r.emergency_contacts) ? r.emergency_contacts : []
+            };
+        }
+
+        async function loadFromSupabase() {
+            const [resSet, resChi, resPar, resLog, resPho] = await Promise.all([
+                supabaseClient.from('app_settings').select('*').eq('id', 'config').maybeSingle(),
+                supabaseClient.from('children').select('*').order('sort_order', { ascending: true }),
+                supabaseClient.from('parents').select('*'),
+                supabaseClient.from('daily_logs').select('*'),
+                supabaseClient.from('photos').select('*').order('timestamp', { ascending: false }).limit(80)
+            ]);
+
+            const err = resSet.error || resChi.error || resPar.error || resLog.error || resPho.error;
+            if (err) throw err;
+
+            if (!resChi.data || resChi.data.length === 0) {
+                const seed = createDefaultSeed();
+                const [e1, e2, e3] = await Promise.all([
+                    supabaseClient.from('app_settings').upsert({ id: 'config', nounou_pin: seed.config.nounouPin }),
+                    supabaseClient.from('children').upsert(seed.children.map(mapChildToDb)),
+                    supabaseClient.from('parents').upsert(seed.parents.map(p => ({
+                        id: p.id, name: p.name, code: p.code, child_ids: p.childIds
+                    })))
+                ]);
+                const seedErr = e1.error || e2.error || e3.error;
+                if (seedErr) throw seedErr;
+                return applyFullPayload(seed);
+            }
+
+            const logsMap = {};
+            (resLog.data || []).forEach(r => {
+                logsMap[r.id] = {
+                    id: r.id,
+                    childId: r.child_id,
+                    date: r.date,
+                    meals: r.meals || {},
+                    bottles: Array.isArray(r.bottles) ? r.bottles : [],
+                    events: Array.isArray(r.events) ? r.events : [],
+                    parentNotes: r.parent_notes || {}
+                };
+            });
+
+            return applyFullPayload({
+                config: { nounouPin: resSet.data?.nounou_pin || '1234' },
+                children: (resChi.data || []).map(mapChildFromDb),
+                parents: (resPar.data || []).map(p => ({
+                    id: p.id, name: p.name, code: p.code, childIds: p.child_ids || []
+                })),
+                logs: logsMap,
+                photos: (resPho.data || []).map(p => ({
+                    id: p.id, childId: p.child_id, date: p.date, time: p.time,
+                    timestamp: Number(p.timestamp) || Date.now(), caption: p.caption || '', dataUrl: p.data_url
+                }))
+            });
+        }
+
+        let supabaseReloadTimer = null;
+        function scheduleSupabaseRefresh(forceRender = false) {
+            clearTimeout(supabaseReloadTimer);
+            supabaseReloadTimer = setTimeout(async () => {
+                if (!supabaseClient || state.syncMode !== 'supabase') return;
+                try {
+                    const changed = await loadFromSupabase();
+                    if ((changed || forceRender) && state.role !== null) render();
+                } catch (_) {}
+            }, 200);
+        }
+
+        function subscribeSupabaseRealtime() {
+            if (!supabaseClient) return;
+            try {
+                if (realtimeChannel) supabaseClient.removeChannel(realtimeChannel);
+                realtimeChannel = supabaseClient
+                    .channel('petits_montelegeois_realtime_v1')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => scheduleSupabaseRefresh())
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'children' }, () => scheduleSupabaseRefresh())
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'parents' }, () => scheduleSupabaseRefresh())
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_logs' }, () => scheduleSupabaseRefresh())
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, () => scheduleSupabaseRefresh())
+                    .subscribe();
+            } catch (e) {
+                console.warn('Erreur souscription Realtime:', e);
+            }
+        }
+
+        function startAutoSyncPoller() {
+            if (autoSyncInterval) clearInterval(autoSyncInterval);
+            autoSyncInterval = setInterval(async () => {
+                if (!supabaseClient || state.syncMode !== 'supabase') return;
+                if (document.visibilityState !== 'visible') return;
+                try {
+                    const changed = await loadFromSupabase();
+                    if (changed && state.role !== null) render();
+                } catch (_) {}
+            }, 4000);
+        }
+
+        // Fonctions d'écriture unifiées (Supabase + cache local immédiat)
+        async function saveConfigToDb() {
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient.from('app_settings').upsert({
+                        id: 'config',
+                        nounou_pin: state.config.nounouPin,
+                        updated_at: new Date().toISOString()
+                    });
+                    if (error) {
+                        console.error(error);
+                        showToast('Erreur sauvegarde Supabase', 'error');
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function saveChildToDb(child) {
+            const idx = state.children.findIndex(c => c.id === child.id);
+            if (idx >= 0) state.children[idx] = child;
+            else state.children.push(child);
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient.from('children').upsert(mapChildToDb(child));
+                    if (error) {
+                        console.error(error);
+                        showToast('Erreur sauvegarde enfant', 'error');
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function deleteChildFromDb(childId) {
+            state.children = state.children.filter(c => c.id !== childId);
+            state.parents = state.parents.map(p => ({
+                ...p,
+                childIds: (p.childIds || []).filter(id => id !== childId)
+            }));
+            if (state.selectedChildId === childId) {
+                state.selectedChildId = getSortedChildren()[0]?.id || null;
+            }
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    await supabaseClient.from('children').delete().eq('id', childId);
+                    for (const p of state.parents) {
+                        await supabaseClient.from('parents').upsert({
+                            id: p.id, name: p.name, code: p.code, child_ids: p.childIds, updated_at: new Date().toISOString()
+                        });
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function saveParentToDb(parent) {
+            const idx = state.parents.findIndex(p => p.id === parent.id);
+            if (idx >= 0) state.parents[idx] = parent;
+            else state.parents.push(parent);
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient.from('parents').upsert({
+                        id: parent.id,
+                        name: parent.name,
+                        code: parent.code,
+                        child_ids: parent.childIds || [],
+                        updated_at: new Date().toISOString()
+                    });
+                    if (error) {
+                        console.error(error);
+                        showToast('Erreur sauvegarde parent', 'error');
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function deleteParentFromDb(parentId) {
+            state.parents = state.parents.filter(p => p.id !== parentId);
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    await supabaseClient.from('parents').delete().eq('id', parentId);
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function saveLogToDb(log) {
+            state.logs[log.id] = log;
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient.from('daily_logs').upsert({
+                        id: log.id,
+                        child_id: log.childId,
+                        date: log.date,
+                        meals: log.meals || {},
+                        bottles: log.bottles || [],
+                        events: log.events || [],
+                        parent_notes: log.parentNotes || {},
+                        updated_at: new Date().toISOString()
+                    });
+                    if (error) {
+                        console.error(error);
+                        showToast('Erreur synchro journal', 'error');
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function savePhotoToDb(photo) {
+            state.photos = [photo, ...state.photos];
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient.from('photos').upsert({
+                        id: photo.id,
+                        child_id: photo.childId,
+                        date: photo.date,
+                        time: photo.time,
+                        timestamp: photo.timestamp,
+                        caption: photo.caption || '',
+                        data_url: photo.dataUrl
+                    });
+                    if (error) {
+                        console.error(error);
+                        showToast('Erreur envoi photo', 'error');
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function deletePhotoFromDb(photoId) {
+            state.photos = state.photos.filter(p => p.id !== photoId);
+            persistLocalState();
+            if (state.syncMode === 'supabase' && supabaseClient) {
+                try {
+                    await supabaseClient.from('photos').delete().eq('id', photoId);
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        async function initApp() {
+            refreshIcons();
+            if (supabaseClient) {
+                try {
+                    const timeoutPromise = new Promise((_, reject) =>
+                        setTimeout(() => reject(new Error('Délai de connexion dépassé')), 6000)
+                    );
+                    await Promise.race([loadFromSupabase(), timeoutPromise]);
+                    state.syncMode = 'supabase';
+                    state.syncStatus = 'live';
+                    state.lastSyncError = null;
+                    subscribeSupabaseRealtime();
+                    startAutoSyncPoller();
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.visibilityState === 'visible') scheduleSupabaseRefresh();
+                    });
+                    window.addEventListener('focus', () => scheduleSupabaseRefresh());
+                    window.addEventListener('pageshow', () => scheduleSupabaseRefresh());
+                } catch (err) {
+                    console.warn('Bascule en mode démo local:', err?.message || err);
+                    state.syncMode = 'local';
+                    state.syncStatus = 'local';
+                    state.lastSyncError = err?.message || String(err);
+                    loadLocalData();
+                }
+            } else {
+                state.syncMode = 'local';
+                state.syncStatus = 'local';
+                loadLocalData();
+            }
+
+            restoreSession();
+
+            if (bc) {
+                bc.onmessage = (ev) => {
+                    if (ev.data?.type === 'sync' && ev.data.payload) {
+                        const changed = applyFullPayload(ev.data.payload);
+                        if (changed && state.role !== null) render();
+                    }
+                };
+            }
+
+            state.ready = true;
+            render();
+        }
+
+        // =========================================================================
+        // 6. FIL CHRONOLOGIQUE COMPLET (REPAS + BIBERONS + CHANGES + SIESTES + ACTIVITÉS + SANTÉ)
+        // =========================================================================
+        function buildTimelineItems(log) {
+            const items = [];
+
+            if (log.meals?.lunch) {
+                const m = log.meals.lunch;
+                items.push({
+                    kind: 'lunch',
+                    id: 'meal_lunch',
+                    time: m.time || '12:00',
+                    icon: '🍽️',
+                    title: 'Déjeuner',
+                    badge: m.appetite || '',
+                    detail: m.menu || '',
+                    bg: 'bg-apricot-light',
+                    border: 'border-apricot/30'
+                });
+            }
+
+            if (log.meals?.snack) {
+                const m = log.meals.snack;
+                items.push({
+                    kind: 'snack',
+                    id: 'meal_snack',
+                    time: m.time || '16:00',
+                    icon: '🍎',
+                    title: 'Goûter',
+                    badge: m.appetite || '',
+                    detail: m.menu || '',
+                    bg: 'bg-sun-light',
+                    border: 'border-sun/30'
+                });
+            }
+
+            (log.bottles || []).forEach(b => {
+                items.push({
+                    kind: 'bottle',
+                    id: b.id,
+                    time: b.time || '10:00',
+                    icon: '🍼',
+                    title: `Biberon · ${b.ml} ml`,
+                    badge: b.milkType || 'Lait',
+                    detail: b.note || '',
+                    bg: 'bg-skysoft-light',
+                    border: 'border-skysoft/30'
+                });
+            });
+
+            (log.events || []).forEach(ev => {
+                if (ev.type === 'change') {
+                    items.push({
+                        kind: 'event',
+                        id: ev.id,
+                        time: ev.time || '09:00',
+                        icon: '🧷',
+                        title: `Change · ${ev.sub || 'Pipi'}`,
+                        badge: ev.creme ? 'Crème' : '',
+                        detail: ev.note || '',
+                        bg: 'bg-sage-light',
+                        border: 'border-sage/30'
+                    });
+                } else if (ev.type === 'nap') {
+                    const range = ev.endTime ? `${ev.time} → ${ev.endTime}` : `Début ${ev.time}`;
+                    items.push({
+                        kind: 'event',
+                        id: ev.id,
+                        time: ev.time || '13:00',
+                        icon: '😴',
+                        title: `Sieste (${range})`,
+                        badge: ev.quality || '',
+                        detail: ev.note || '',
+                        bg: 'bg-skysoft-light',
+                        border: 'border-skysoft/30'
+                    });
+                } else if (ev.type === 'activity') {
+                    items.push({
+                        kind: 'event',
+                        id: ev.id,
+                        time: ev.time || '10:30',
+                        icon: '🎨',
+                        title: ev.title || 'Activité',
+                        badge: 'Éveil',
+                        detail: ev.note || '',
+                        bg: 'bg-sun-light',
+                        border: 'border-sun/30'
+                    });
+                } else if (ev.type === 'health') {
+                    items.push({
+                        kind: 'event',
+                        id: ev.id,
+                        time: ev.time || '11:00',
+                        icon: '🩺',
+                        title: ev.temp ? `Santé · ${ev.temp}°C` : 'Suivi santé',
+                        badge: ev.med || '',
+                        detail: ev.note || '',
+                        bg: 'bg-peach-light',
+                        border: 'border-peach/30'
+                    });
+                }
+            });
+
+            return items.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+        }
+
+        // =========================================================================
+        // 7. COMPOSANTS COMMUNS DE RENDU
+        // =========================================================================
+        function renderSyncBadge() {
+            if (state.syncStatus === 'live') {
+                return `
+                <button onclick="window.forceSyncNow()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sage-light text-sage-dark text-[11px] font-bold active:scale-95 transition" title="Synchroniser maintenant">
+                    <span class="w-2 h-2 rounded-full bg-sage dot-breathe"></span> Supabase en direct ↻
+                </button>`;
+            }
+            return `
+            <button onclick="window.openSupabaseGuide()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sun-light border border-sun/30 text-sun text-[11px] font-bold active:scale-95 transition">
+                <span class="w-2 h-2 rounded-full bg-sun"></span> Démo locale · Config SQL
+            </button>`;
+        }
+
+        function renderDateNavigator() {
+            const isToday = state.selectedDate === getTodayStr();
+            return `
+            <div class="flex items-center justify-between bg-warmwhite border border-birch rounded-2xl px-2 py-1.5 shadow-sm">
+                <button onclick="window.changeDate(-1)" class="w-9 h-9 rounded-xl flex items-center justify-center text-bark hover:bg-linen active:scale-90 transition">
+                    <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                </button>
+                <div class="flex items-center gap-2">
+                    <span class="font-display font-bold text-base text-bark">${formatDateFr(state.selectedDate)}</span>
+                    ${!isToday ? `<button onclick="window.goToday()" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sage-light text-sage-dark">Aujourd'hui</button>` : ''}
+                </div>
+                <button onclick="window.changeDate(1)" class="w-9 h-9 rounded-xl flex items-center justify-center text-bark hover:bg-linen active:scale-90 transition">
+                    <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                </button>
+            </div>`;
+        }
+
+        function renderMealsAndBottlesCard(log, canEdit) {
+            const lunch = log.meals?.lunch;
+            const snack = log.meals?.snack;
+            const bottles = log.bottles || [];
+            const totalMl = bottles.reduce((acc, b) => acc + (Number(b.ml) || 0), 0);
+
+            const tabs = [
+                { id: 'lunch', label: '🍽️ Déjeuner' },
+                { id: 'snack', label: '🍎 Goûter' },
+                { id: 'bottle', label: `🍼 Biberon${bottles.length ? ` (${totalMl} ml)` : ''}` }
+            ];
+
+            let bodyHtml = '';
+            if (state.mealTab === 'lunch') {
+                bodyHtml = lunch ? `
+                    <div class="bg-apricot-light/70 border border-apricot/25 rounded-2xl p-3.5">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="text-xs font-extrabold text-bark bg-warmwhite px-2.5 py-0.5 rounded-full border border-apricot/25">🕒 ${escapeHtml(lunch.time || '12:00')}</span>
+                            <span class="text-xs font-bold text-apricot">${escapeHtml(lunch.appetite || 'Bien mangé')}</span>
+                        </div>
+                        <p class="text-sm text-bark font-semibold">${escapeHtml(lunch.menu || 'Repas noté')}</p>
+                        ${canEdit ? `<div class="mt-3 flex gap-2">
+                            <button onclick="window.openMealSheet('lunch')" class="flex-1 py-2 rounded-xl bg-warmwhite border border-birch text-xs font-bold text-bark active:scale-95">Modifier</button>
+                            <button onclick="window.deleteMeal('lunch')" class="px-3 py-2 rounded-xl bg-peach-light text-peach text-xs font-bold active:scale-95">Effacer</button>
+                        </div>` : ''}
+                    </div>` : `
+                    <div class="text-center py-4">
+                        <p class="text-sm text-taupe">Aucun déjeuner enregistré pour le moment.</p>
+                        ${canEdit ? `<button onclick="window.openMealSheet('lunch')" class="mt-2.5 px-4 py-2 rounded-xl bg-apricot text-white text-xs font-bold shadow-sm active:scale-95">+ Noter le déjeuner</button>` : ''}
+                    </div>`;
+            } else if (state.mealTab === 'snack') {
+                bodyHtml = snack ? `
+                    <div class="bg-sun-light/80 border border-sun/30 rounded-2xl p-3.5">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="text-xs font-extrabold text-bark bg-warmwhite px-2.5 py-0.5 rounded-full border border-sun/30">🕒 ${escapeHtml(snack.time || '16:00')}</span>
+                            <span class="text-xs font-bold text-sun">${escapeHtml(snack.appetite || 'Bien mangé')}</span>
+                        </div>
+                        <p class="text-sm text-bark font-semibold">${escapeHtml(snack.menu || 'Goûter noté')}</p>
+                        ${canEdit ? `<div class="mt-3 flex gap-2">
+                            <button onclick="window.openMealSheet('snack')" class="flex-1 py-2 rounded-xl bg-warmwhite border border-birch text-xs font-bold text-bark active:scale-95">Modifier</button>
+                            <button onclick="window.deleteMeal('snack')" class="px-3 py-2 rounded-xl bg-peach-light text-peach text-xs font-bold active:scale-95">Effacer</button>
+                        </div>` : ''}
+                    </div>` : `
+                    <div class="text-center py-4">
+                        <p class="text-sm text-taupe">Aucun goûter enregistré pour le moment.</p>
+                        ${canEdit ? `<button onclick="window.openMealSheet('snack')" class="mt-2.5 px-4 py-2 rounded-xl bg-sun text-white text-xs font-bold shadow-sm active:scale-95">+ Noter le goûter</button>` : ''}
+                    </div>`;
+            } else {
+                const sortedBottles = [...bottles].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+                bodyHtml = `
+                    <div class="space-y-2">
+                        ${sortedBottles.length > 0 ? sortedBottles.map(b => `
+                            <div class="flex items-center justify-between gap-2 bg-skysoft-light/80 border border-skysoft/25 rounded-2xl px-3.5 py-2.5">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-extrabold text-bark bg-warmwhite px-2 py-0.5 rounded-lg border border-skysoft/25">${escapeHtml(b.time)}</span>
+                                        <span class="font-display font-bold text-base text-bark">${escapeHtml(b.ml)} ml</span>
+                                        <span class="text-[11px] font-bold text-skysoft">${escapeHtml(b.milkType || 'Lait')}</span>
+                                    </div>
+                                    ${b.note ? `<p class="text-xs text-taupe mt-1">${escapeHtml(b.note)}</p>` : ''}
+                                </div>
+                                ${canEdit ? `<button onclick="window.deleteBottle('${b.id}')" class="w-8 h-8 rounded-xl bg-warmwhite text-peach flex items-center justify-center active:scale-90"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                            </div>`).join('') : `<p class="text-sm text-taupe text-center py-3">Aucun biberon noté aujourd'hui.</p>`}
+                        ${canEdit ? `<button onclick="window.openBottleSheet()" class="w-full py-2.5 rounded-xl bg-skysoft text-white text-xs font-bold shadow-sm active:scale-[0.98] mt-1">+ Ajouter un biberon</button>` : ''}
+                    </div>`;
+            }
+
+            return `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-display font-bold text-base text-bark">Repas & Biberons</h2>
+                    ${totalMl > 0 ? `<span class="text-xs font-bold text-skysoft bg-skysoft-light px-2.5 py-0.5 rounded-full">Total : ${totalMl} ml</span>` : ''}
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 bg-linen p-1 rounded-2xl border border-sand/70 mb-3">
+                    ${tabs.map(t => `
+                        <button onclick="window.setMealTab('${t.id}')" class="py-2 px-1.5 rounded-xl text-xs font-bold transition ${state.mealTab === t.id ? 'bg-warmwhite text-bark shadow-sm' : 'text-taupe'}">
+                            ${t.label}
+                        </button>`).join('')}
+                </div>
+                ${bodyHtml}
+            </section>`;
+        }
+
+        function renderNapsAndActivitiesCard(log, canEdit) {
+            const naps = (log.events || []).filter(e => e.type === 'nap').sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+            const activities = (log.events || []).filter(e => e.type === 'activity').sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+
+            let bodyHtml = '';
+            if (state.activityTab === 'nap') {
+                bodyHtml = `
+                    <div class="space-y-2">
+                        ${naps.length > 0 ? naps.map(n => `
+                            <div class="flex items-center justify-between gap-2 bg-skysoft-light/70 border border-skysoft/25 rounded-2xl px-3.5 py-2.5">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-extrabold text-bark bg-warmwhite px-2 py-0.5 rounded-lg border border-skysoft/25">😴 ${escapeHtml(n.time)}${n.endTime ? ` → ${escapeHtml(n.endTime)}` : ''}</span>
+                                        ${n.quality ? `<span class="text-xs font-bold text-skysoft">${escapeHtml(n.quality)}</span>` : ''}
+                                    </div>
+                                    ${n.note ? `<p class="text-xs text-taupe mt-1">${escapeHtml(n.note)}</p>` : ''}
+                                </div>
+                                ${canEdit ? `<button onclick="window.deleteEvent('${n.id}')" class="w-8 h-8 rounded-xl bg-warmwhite text-peach flex items-center justify-center active:scale-90"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                            </div>`).join('') : `<p class="text-sm text-taupe text-center py-3">Aucune sieste notée aujourd'hui.</p>`}
+                        ${canEdit ? `<button onclick="window.openNapSheet()" class="w-full py-2.5 rounded-xl bg-skysoft text-white text-xs font-bold shadow-sm active:scale-[0.98] mt-1">+ Ajouter une sieste</button>` : ''}
+                    </div>`;
+            } else {
+                bodyHtml = `
+                    <div class="space-y-2">
+                        ${activities.length > 0 ? activities.map(a => `
+                            <div class="flex items-center justify-between gap-2 bg-sun-light/75 border border-sun/30 rounded-2xl px-3.5 py-2.5">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-extrabold text-bark bg-warmwhite px-2 py-0.5 rounded-lg border border-sun/30">🎨 ${escapeHtml(a.time)}</span>
+                                        <span class="text-sm font-bold text-bark">${escapeHtml(a.title || 'Activité')}</span>
+                                    </div>
+                                    ${a.note ? `<p class="text-xs text-taupe mt-1">${escapeHtml(a.note)}</p>` : ''}
+                                </div>
+                                ${canEdit ? `<button onclick="window.deleteEvent('${a.id}')" class="w-8 h-8 rounded-xl bg-warmwhite text-peach flex items-center justify-center active:scale-90"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                            </div>`).join('') : `<p class="text-sm text-taupe text-center py-3">Aucune activité notée aujourd'hui.</p>`}
+                        ${canEdit ? `<button onclick="window.openActivitySheet()" class="w-full py-2.5 rounded-xl bg-honey text-white text-xs font-bold shadow-sm active:scale-[0.98] mt-1">+ Ajouter une activité</button>` : ''}
+                    </div>`;
+            }
+
+            return `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm">
+                <h2 class="font-display font-bold text-base text-bark mb-3">Siestes & Activités</h2>
+                <div class="grid grid-cols-2 gap-1.5 bg-linen p-1 rounded-2xl border border-sand/70 mb-3">
+                    <button onclick="window.setActivityTab('nap')" class="py-2 px-2 rounded-xl text-xs font-bold transition ${state.activityTab === 'nap' ? 'bg-warmwhite text-bark shadow-sm' : 'text-taupe'}">
+                        😴 Siestes${naps.length ? ` (${naps.length})` : ''}
+                    </button>
+                    <button onclick="window.setActivityTab('activity')" class="py-2 px-2 rounded-xl text-xs font-bold transition ${state.activityTab === 'activity' ? 'bg-warmwhite text-bark shadow-sm' : 'text-taupe'}">
+                        🎨 Activités${activities.length ? ` (${activities.length})` : ''}
+                    </button>
+                </div>
+                ${bodyHtml}
+            </section>`;
+        }
+
+        function renderPhotosCard(child, canEdit) {
+            const photos = getChildPhotosForDate(child.id, state.selectedDate);
+            return `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-display font-bold text-base text-bark">📸 Photos du jour</h2>
+                    ${canEdit ? `<button onclick="window.openPhotoSheet()" class="px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-bold active:scale-95">+ Photo</button>` : ''}
+                </div>
+                ${photos.length > 0 ? `
+                    <div class="grid grid-cols-2 gap-3">
+                        ${photos.map(p => `
+                            <div class="bg-linen border border-birch rounded-2xl p-2 shadow-sm relative">
+                                <img src="${p.dataUrl}" onclick="window.openLightbox('${p.id}')" alt="Photo" class="w-full h-32 object-cover rounded-xl cursor-pointer">
+                                <div class="mt-1.5 flex items-center justify-between gap-1">
+                                    <span class="text-[11px] font-bold text-taupe truncate">${escapeHtml(p.caption || p.time)}</span>
+                                    ${canEdit ? `<button onclick="window.deletePhoto('${p.id}')" class="text-peach p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+                                </div>
+                            </div>`).join('')}
+                    </div>` : `<p class="text-sm text-taupe text-center py-2">Pas encore de photo aujourd'hui.</p>`}
+            </section>`;
+        }
+
+        function renderTimelineCard(log, canEdit) {
+            const items = buildTimelineItems(log);
+            return `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-display font-bold text-base text-bark">📋 Fil de la journée</h2>
+                    <span class="text-xs font-bold text-taupe">${items.length} entrée${items.length > 1 ? 's' : ''}</span>
+                </div>
+                ${items.length === 0 ? `
+                    <p class="text-sm text-taupe text-center py-4">La journée commence tout doucement...</p>
+                ` : `
+                    <div class="space-y-2.5">
+                        ${items.map(it => `
+                            <div class="flex items-start gap-3 ${it.bg} border ${it.border} rounded-2xl p-3">
+                                <div class="w-10 h-10 rounded-xl bg-warmwhite flex items-center justify-center text-lg shrink-0 shadow-sm">${it.icon}</div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-bold text-sm text-bark truncate">${escapeHtml(it.title)}</span>
+                                        <span class="text-xs font-extrabold text-bark/80 bg-warmwhite/90 px-2 py-0.5 rounded-lg shrink-0">${escapeHtml(it.time)}</span>
+                                    </div>
+                                    ${it.badge ? `<span class="inline-block mt-1 text-[11px] font-bold text-taupe bg-warmwhite/80 px-2 py-0.5 rounded-full">${escapeHtml(it.badge)}</span>` : ''}
+                                    ${it.detail ? `<p class="text-xs text-bark/85 mt-1 leading-relaxed">${escapeHtml(it.detail)}</p>` : ''}
+                                </div>
+                                ${canEdit ? `
+                                    <button onclick="window.deleteTimelineItem('${it.kind}', '${it.id}')" class="w-7 h-7 rounded-lg bg-warmwhite/80 text-peach flex items-center justify-center shrink-0 active:scale-90">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>` : ''}
+                            </div>`).join('')}
+                    </div>`}
+            </section>`;
+        }
+
+        function renderStocksCard(child, canEdit) {
+            const stocks = Array.isArray(child.stocks) ? child.stocks : createDefaultStocks();
+            const hygiene = stocks.filter(s => (s.category || 'hygiene') === 'hygiene');
+            const clothes = stocks.filter(s => s.category === 'vetements');
+
+            const statusMeta = (st) => {
+                if (st === 'empty') return { label: 'Manque', cls: 'bg-peach-light border-peach/40 text-peach' };
+                if (st === 'low') return { label: 'Bientôt fini', cls: 'bg-sun-light border-sun/40 text-sun' };
+                return { label: 'OK', cls: 'bg-sage-light border-sage/30 text-sage-dark' };
+            };
+
+            const renderGroup = (title, list) => `
+                <div>
+                    <p class="text-xs font-extrabold text-taupe uppercase tracking-wide mb-2">${title}</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        ${list.map(item => {
+                            const m = statusMeta(item.status);
+                            return `
+                            <div class="flex items-center justify-between gap-1.5 border ${m.cls} rounded-2xl px-3 py-2 ${canEdit ? 'cursor-pointer active:scale-[0.97] transition' : ''}" ${canEdit ? `onclick="window.cycleStock('${item.id}')"` : ''}>
+                                <span class="text-xs font-bold text-bark truncate">${escapeHtml(item.label)}</span>
+                                <span class="text-[10px] font-extrabold shrink-0">${m.label}</span>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>`;
+
+            return `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="font-display font-bold text-base text-bark">🎒 Stocks & Sac de change</h2>
+                        ${canEdit ? `<p class="text-[11px] text-taupe">Touchez un article : OK → Bientôt fini → Manque</p>` : ''}
+                    </div>
+                    ${canEdit ? `<button onclick="window.openAddStockSheet()" class="px-2.5 py-1.5 rounded-xl bg-linen border border-birch text-xs font-bold text-bark active:scale-95">+ Article</button>` : ''}
+                </div>
+                ${renderGroup('🧴 Hygiène & Soins', hygiene)}
+                ${renderGroup('👕 Vêtements & Change', clothes)}
+            </section>`;
+        }
+
+        // =========================================================================
+        // 8. ÉCRAN D'ACCÈS UNIQUE (PAVÉ NUMÉRIQUE TACTILE)
+        // =========================================================================
+        function renderLoginScreen() {
+            const dots = [0, 1, 2, 3].map(i => {
+                const filled = i < state.pinBuffer.length;
+                const errCls = state.pinError ? 'border-peach bg-peach-light' : (filled ? 'border-sage bg-sage' : 'border-birch bg-warmwhite');
+                return `<div class="w-4 h-4 rounded-full border-2 ${errCls} transition-all"></div>`;
+            }).join('');
+
+            const keys = ['1','2','3','4','5','6','7','8','9','','0','del'];
+
+            return `
+            <div class="flex-1 flex flex-col justify-between p-5 safe-top safe-bottom">
+                <div class="flex justify-center pt-1">${renderSyncBadge()}</div>
+
+                <div class="my-auto py-4">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 mx-auto rounded-[22px] bg-sage-light border-2 border-birch flex items-center justify-center text-sage shadow-warm mb-3">
+                            <i data-lucide="book-open" class="w-8 h-8"></i>
+                        </div>
+                        <h1 class="font-display font-bold text-2xl text-bark leading-tight px-2">${APP_NAME}</h1>
+                        <p class="text-sm text-taupe mt-1">Entrez votre code d'accès personnel</p>
+                    </div>
+
+                    <!-- Indicateurs PIN -->
+                    <div class="flex items-center justify-center gap-4 mb-6">
+                        ${dots}
+                    </div>
+
+                    <!-- Pavé numérique -->
+                    <div class="grid grid-cols-3 gap-3 max-w-[280px] mx-auto">
+                        ${keys.map(k => {
+                            if (k === '') return `<div></div>`;
+                            if (k === 'del') {
+                                return `<button onclick="window.pinBackspace()" class="h-16 rounded-2xl bg-linen border border-birch flex items-center justify-center text-taupe active:scale-95 transition">
+                                    <i data-lucide="delete" class="w-6 h-6"></i>
+                                </button>`;
+                            }
+                            return `<button onclick="window.pinDigit('${k}')" class="h-16 rounded-2xl bg-warmwhite border border-birch font-display font-bold text-2xl text-bark shadow-sm active:scale-95 active:bg-sage-light transition">${k}</button>`;
+                        }).join('')}
+                    </div>
+
+                    <!-- Codes rapides (démo / test) -->
+                    <div class="mt-6 text-center">
+                        <button onclick="window.toggleDemoCodes()" class="text-xs font-bold text-sage-dark underline underline-offset-4">
+                            ${state.showDemoCodes ? 'Masquer les codes' : "Voir les codes d'accès rapides"}
+                        </button>
+                        ${state.showDemoCodes ? `
+                            <div class="mt-3 bg-warmwhite border border-birch rounded-2xl p-3 text-left text-xs space-y-2 shadow-sm">
+                                <div class="flex items-center justify-between pb-2 border-b border-sand">
+                                    <span class="font-bold text-bark">👩‍🍼 Espace Nounou</span>
+                                    <button onclick="window.quickLogin('${escapeHtml(state.config.nounouPin)}')" class="px-2.5 py-1 rounded-lg bg-sage text-white font-mono font-bold">${escapeHtml(state.config.nounouPin)}</button>
+                                </div>
+                                <div class="grid grid-cols-2 gap-1.5">
+                                    ${state.parents.map(p => `
+                                        <button onclick="window.quickLogin('${escapeHtml(p.code)}')" class="flex items-center justify-between bg-linen border border-sand rounded-xl px-2.5 py-1.5 active:scale-95">
+                                            <span class="truncate text-[11px] font-bold text-bark pr-1">${escapeHtml(p.name)}</span>
+                                            <span class="font-mono font-bold text-sage-dark">${escapeHtml(p.code)}</span>
+                                        </button>`).join('')}
+                                </div>
+                            </div>` : ''}
+                    </div>
+                </div>
+
+                <p class="text-center text-[11px] text-taupe">${APP_NAME}</p>
+            </div>`;
+        }
+
+        // =========================================================================
+        // 9. ESPACE NOUNOU
+        // =========================================================================
+        function renderNounouApp() {
+            const content = state.nounouTab === 'journal' ? renderNounouJournalPage() : renderNounouFamiliesPage();
+            return `
+            <div class="flex-1 flex flex-col pb-28">
+                <!-- En-tête doux -->
+                <header class="sticky top-0 z-20 bg-linen/95 backdrop-blur-sm border-b border-birch/70 px-4 py-3 safe-top">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <h1 class="font-display font-bold text-base text-bark truncate">${APP_NAME}</h1>
+                            <div class="mt-0.5">${renderSyncBadge()}</div>
+                        </div>
+                        <button onclick="window.handleLogout()" class="w-10 h-10 rounded-2xl bg-warmwhite border border-birch flex items-center justify-center text-taupe active:scale-90 shrink-0" title="Déconnexion">
+                            <i data-lucide="log-out" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </header>
+
+                <main class="px-4 pt-3 space-y-4">
+                    ${content}
+                </main>
+
+                <!-- Barre de navigation 2 onglets en pilule flottante -->
+                <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 safe-bottom">
+                    <div class="flex items-center gap-1 bg-bark text-warmwhite p-1.5 rounded-full shadow-pill">
+                        <button onclick="window.setNounouTab('journal')" class="flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition ${state.nounouTab === 'journal' ? 'bg-sage text-white' : 'text-warmwhite/75'}">
+                            <i data-lucide="book-open" class="w-4 h-4"></i> Journal
+                        </button>
+                        <button onclick="window.setNounouTab('familles')" class="flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition ${state.nounouTab === 'familles' ? 'bg-sage text-white' : 'text-warmwhite/75'}">
+                            <i data-lucide="users" class="w-4 h-4"></i> Familles
+                        </button>
+                    </div>
+                </nav>
+            </div>`;
+        }
+
+        function renderNounouJournalPage() {
+            const kids = getSortedChildren();
+            const child = getSelectedChild();
+            if (!child) {
+                return `<div class="bg-warmwhite border border-birch rounded-3xl p-6 text-center">
+                    <p class="text-sm text-taupe mb-3">Aucun enfant enregistré.</p>
+                    <button onclick="window.setNounouTab('familles')" class="px-4 py-2 rounded-xl bg-sage text-white text-xs font-bold">Ajouter un enfant</button>
+                </div>`;
+            }
+
+            const log = getDailyLog(child.id, state.selectedDate);
+            const pn = log.parentNotes || {};
+            const hasParentInfo = Boolean(pn.night || pn.mood || pn.medTaken || pn.note);
+
+            // Grille compacte 4 colonnes : tous les 7 enfants visibles d'un seul coup
+            const kidsGrid = `
+            <section>
+                <div class="grid grid-cols-4 gap-2">
+                    ${kids.map(k => {
+                        const active = k.id === child.id;
+                        const kLog = getDailyLog(k.id, state.selectedDate);
+                        const kPn = kLog.parentNotes || {};
+                        const hasAlert = Boolean(kPn.night || kPn.mood || kPn.medTaken || kPn.note);
+                        return `
+                        <button onclick="window.selectChild('${k.id}')" class="relative flex flex-col items-center justify-center p-2 rounded-2xl border-2 transition active:scale-95 ${active ? 'bg-sage text-white border-sage-dark shadow-warm' : 'bg-warmwhite text-bark border-birch'}">
+                            ${hasAlert ? `<span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-apricot border-2 border-warmwhite"></span>` : ''}
+                            <span class="text-2xl leading-none">${escapeHtml(k.mascot || '🦊')}</span>
+                            <span class="text-[11px] font-extrabold mt-1 truncate max-w-full">${escapeHtml(k.name)}</span>
+                            ${k.badge ? `<span class="text-[9px] font-bold px-1.5 rounded-full mt-0.5 ${active ? 'bg-white/25 text-white' : 'bg-sun-light text-sun'}">${escapeHtml(k.badge)}</span>` : ''}
+                        </button>`;
+                    }).join('')}
+                </div>
+            </section>`;
+
+            const parentTransmissionBanner = hasParentInfo ? `
+            <section class="bg-apricot-light border border-apricot/35 rounded-[24px] p-4 shadow-sm">
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="text-lg">💌</span>
+                    <h2 class="font-display font-bold text-sm text-bark">Infos des parents ce matin</h2>
+                </div>
+                <div class="flex flex-wrap gap-1.5 mb-2">
+                    ${pn.night ? `<span class="text-xs font-bold bg-warmwhite px-2.5 py-1 rounded-xl border border-apricot/25">🌙 ${escapeHtml(pn.night)}</span>` : ''}
+                    ${pn.mood ? `<span class="text-xs font-bold bg-warmwhite px-2.5 py-1 rounded-xl border border-apricot/25">😊 ${escapeHtml(pn.mood)}</span>` : ''}
+                </div>
+                ${pn.medTaken ? `
+                    <div class="bg-peach-light border border-peach/30 rounded-xl px-3 py-2 text-xs font-bold text-peach mb-2">
+                        💊 Médicament : ${escapeHtml(pn.medName || 'Oui')}${pn.medTime ? ` à ${escapeHtml(pn.medTime)}` : ''}
+                    </div>` : ''}
+                ${pn.note ? `<p class="text-xs text-bark leading-relaxed">${escapeHtml(pn.note)}</p>` : ''}
+            </section>` : '';
+
+            const quickActions = `
+            <section class="grid grid-cols-3 gap-2.5">
+                <button onclick="window.openChangeSheet()" class="bg-sage-light border border-sage/30 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition shadow-sm">
+                    <span class="text-2xl">🧷</span>
+                    <span class="text-xs font-extrabold text-sage-dark">Change</span>
+                </button>
+                <button onclick="window.openBottleSheet()" class="bg-skysoft-light border border-skysoft/30 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition shadow-sm">
+                    <span class="text-2xl">🍼</span>
+                    <span class="text-xs font-extrabold text-bark">Biberon</span>
+                </button>
+                <button onclick="window.openNapSheet()" class="bg-birch/60 border border-honey/40 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition shadow-sm">
+                    <span class="text-2xl">😴</span>
+                    <span class="text-xs font-extrabold text-bark">Sieste</span>
+                </button>
+                <button onclick="window.openActivitySheet()" class="bg-sun-light border border-sun/35 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition shadow-sm">
+                    <span class="text-2xl">🎨</span>
+                    <span class="text-xs font-extrabold text-bark">Activité</span>
+                </button>
+                <button onclick="window.openHealthSheet()" class="bg-peach-light border border-peach/35 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition shadow-sm">
+                    <span class="text-2xl">🩺</span>
+                    <span class="text-xs font-extrabold text-peach">Santé</span>
+                </button>
+                <button onclick="window.openPhotoSheet()" class="bg-apricot-light border border-apricot/35 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition shadow-sm">
+                    <span class="text-2xl">📸</span>
+                    <span class="text-xs font-extrabold text-bark">Photo</span>
+                </button>
+            </section>`;
+
+            const habits = child.habits || {};
+            const contacts = (child.emergencyContacts || []).filter(c => c.phone || c.name);
+            const ficheAccordion = `
+            <section class="bg-warmwhite border border-birch rounded-[24px] overflow-hidden shadow-warm">
+                <button onclick="window.toggleAccordion()" class="w-full px-4 py-3.5 flex items-center justify-between text-left">
+                    <span class="font-display font-bold text-base text-bark">📋 Habitudes & Urgences · ${escapeHtml(child.name)}</span>
+                    <i data-lucide="${state.accordionOpen ? 'chevron-up' : 'chevron-down'}" class="w-5 h-5 text-taupe"></i>
+                </button>
+                ${state.accordionOpen ? `
+                    <div class="px-4 pb-4 pt-1 border-t border-sand/70 space-y-3 text-xs">
+                        ${habits.allergies ? `<div class="bg-peach-light border border-peach/30 rounded-xl p-2.5 text-peach font-bold">⚠️ Allergies : ${escapeHtml(habits.allergies)}</div>` : ''}
+                        <div class="grid grid-cols-1 gap-2">
+                            <div class="bg-linen rounded-xl p-2.5"><span class="font-bold text-taupe">🍽️ Alimentation :</span> ${escapeHtml(habits.food || 'Non renseigné')}</div>
+                            <div class="bg-linen rounded-xl p-2.5"><span class="font-bold text-taupe">😴 Sommeil :</span> ${escapeHtml(habits.sleep || 'Non renseigné')}</div>
+                            ${habits.notes ? `<div class="bg-linen rounded-xl p-2.5"><span class="font-bold text-taupe">📝 Notes :</span> ${escapeHtml(habits.notes)}</div>` : ''}
+                        </div>
+                        <div>
+                            <p class="font-extrabold text-taupe uppercase mb-1.5">📞 Numéros d'urgence</p>
+                            ${contacts.length > 0 ? `<div class="space-y-1.5">
+                                ${contacts.map(c => `
+                                    <div class="flex items-center justify-between bg-linen border border-sand rounded-xl px-3 py-2">
+                                        <div>
+                                            <span class="font-bold text-bark">${escapeHtml(c.relation || 'Contact')}</span>
+                                            ${c.name ? `<span class="text-taupe"> · ${escapeHtml(c.name)}</span>` : ''}
+                                        </div>
+                                        ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="px-3 py-1 rounded-lg bg-sage text-white font-bold">Appeler</a>` : ''}
+                                    </div>`).join('')}
+                            </div>` : `<p class="text-taupe">Aucun numéro renseigné par les parents.</p>`}
+                        </div>
+                    </div>` : ''}
+            </section>`;
+
+            return `
+                ${kidsGrid}
+                ${renderDateNavigator()}
+                ${parentTransmissionBanner}
+                ${quickActions}
+                ${renderMealsAndBottlesCard(log, true)}
+                ${renderNapsAndActivitiesCard(log, true)}
+                ${renderPhotosCard(child, true)}
+                ${renderTimelineCard(log, true)}
+                ${renderStocksCard(child, true)}
+                ${ficheAccordion}
+            `;
+        }
+
+        function renderNounouFamiliesPage() {
+            const kids = getSortedChildren();
+            return `
+            <!-- Code PIN Nounou -->
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="font-display font-bold text-base text-bark">🔐 Mon code Nounou</h2>
+                        <p class="text-xs text-taupe">Code actuel : <span class="font-mono font-bold text-bark">${escapeHtml(state.config.nounouPin)}</span></p>
+                    </div>
+                    <button onclick="window.openChangeNounouPinSheet()" class="px-3 py-2 rounded-xl bg-linen border border-birch text-xs font-bold text-bark active:scale-95">Modifier</button>
+                </div>
+            </section>
+
+            <!-- Liste des enfants -->
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-display font-bold text-base text-bark">👶 Enfants gardés (${kids.length})</h2>
+                    <button onclick="window.openChildSheet()" class="px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-bold active:scale-95">+ Enfant</button>
+                </div>
+                <div class="space-y-2">
+                    ${kids.map(k => `
+                        <div class="flex items-center justify-between bg-linen border border-sand rounded-2xl px-3 py-2.5">
+                            <div class="flex items-center gap-2.5">
+                                <span class="text-2xl">${escapeHtml(k.mascot || '🦊')}</span>
+                                <div>
+                                    <span class="font-bold text-sm text-bark">${escapeHtml(k.name)}</span>
+                                    ${k.badge ? `<span class="ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sun-light text-sun">${escapeHtml(k.badge)}</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="window.openChildSheet('${k.id}')" class="px-2.5 py-1.5 rounded-xl bg-warmwhite border border-birch text-xs font-bold text-bark">Éditer</button>
+                                <button onclick="window.confirmDeleteChild('${k.id}')" class="w-8 h-8 rounded-xl bg-peach-light text-peach flex items-center justify-center"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>`).join('')}
+                </div>
+            </section>
+
+            <!-- Profils Parents & Codes -->
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-display font-bold text-base text-bark">👨‍👩‍👧 Accès Parents (${state.parents.length})</h2>
+                    <button onclick="window.openParentSheet()" class="px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-bold active:scale-95">+ Parent</button>
+                </div>
+                <div class="space-y-2">
+                    ${state.parents.map(p => {
+                        const linkedNames = (p.childIds || []).map(id => state.children.find(c => c.id === id)?.name).filter(Boolean).join(', ');
+                        return `
+                        <div class="bg-linen border border-sand rounded-2xl p-3 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="font-bold text-sm text-bark">${escapeHtml(p.name)}</p>
+                                    <p class="text-xs text-taupe">Enfant(s) : ${escapeHtml(linkedNames || 'Aucun')}</p>
+                                </div>
+                                <span class="font-mono font-extrabold text-sm bg-warmwhite border border-birch px-3 py-1 rounded-xl text-sage-dark">${escapeHtml(p.code)}</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="window.copyParentCode('${p.id}')" class="flex-1 py-1.5 rounded-xl bg-sage-light text-sage-dark text-xs font-bold active:scale-95">📋 Copier l'invitation</button>
+                                <button onclick="window.openParentSheet('${p.id}')" class="px-3 py-1.5 rounded-xl bg-warmwhite border border-birch text-xs font-bold text-bark">Éditer</button>
+                                <button onclick="window.confirmDeleteParent('${p.id}')" class="w-8 h-8 rounded-xl bg-peach-light text-peach flex items-center justify-center"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </section>
+
+            <!-- Aide Supabase -->
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-display font-bold text-sm text-bark">☁️ Stockage & Synchro Supabase</h2>
+                    <p class="text-xs text-taupe">${state.syncStatus === 'live' ? 'Connecté en direct sur vos appareils' : 'Vérifiez le script SQL Supabase'}</p>
+                </div>
+                <button onclick="window.openSupabaseGuide()" class="px-3 py-2 rounded-xl bg-linen border border-birch text-xs font-bold text-bark shrink-0">Voir SQL</button>
+            </section>`;
+        }
+
+        // =========================================================================
+        // 10. ESPACE PARENTS
+        // =========================================================================
+        function renderParentApp() {
+            const parent = state.loggedParent;
+            const myKids = (parent?.childIds || []).map(id => state.children.find(c => c.id === id)).filter(Boolean);
+            const child = myKids.find(c => c.id === state.selectedChildId) || myKids[0];
+
+            if (!child) {
+                return `<div class="p-8 text-center">
+                    <p class="text-taupe mb-4">Aucun enfant associé à ce profil.</p>
+                    <button onclick="window.handleLogout()" class="px-4 py-2 rounded-xl bg-sage text-white font-bold">Retour</button>
+                </div>`;
+            }
+
+            const content = state.parentTab === 'today' ? renderParentTodayPage(child, myKids) : renderParentFichePage(child);
+            return `
+            <div class="flex-1 flex flex-col pb-28">
+                <header class="sticky top-0 z-20 bg-linen/95 backdrop-blur-sm border-b border-birch/70 px-4 py-3 safe-top">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold text-taupe truncate">${APP_NAME}</p>
+                            <h1 class="font-display font-bold text-base text-bark truncate">${escapeHtml(child.mascot || '🦊')} ${escapeHtml(child.name)}</h1>
+                            <div class="mt-0.5">${renderSyncBadge()}</div>
+                        </div>
+                        <button onclick="window.handleLogout()" class="w-10 h-10 rounded-2xl bg-warmwhite border border-birch flex items-center justify-center text-taupe active:scale-90 shrink-0" title="Déconnexion">
+                            <i data-lucide="log-out" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </header>
+
+                <main class="px-4 pt-3 space-y-4">
+                    ${content}
+                </main>
+
+                <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 safe-bottom">
+                    <div class="flex items-center gap-1 bg-bark text-warmwhite p-1.5 rounded-full shadow-pill">
+                        <button onclick="window.setParentTab('today')" class="flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition ${state.parentTab === 'today' ? 'bg-sage text-white' : 'text-warmwhite/75'}">
+                            <i data-lucide="sun" class="w-4 h-4"></i> Aujourd'hui
+                        </button>
+                        <button onclick="window.setParentTab('fiche')" class="flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition ${state.parentTab === 'fiche' ? 'bg-sage text-white' : 'text-warmwhite/75'}">
+                            <i data-lucide="heart-handshake" class="w-4 h-4"></i> Fiche & Urgences
+                        </button>
+                    </div>
+                </nav>
+            </div>`;
+        }
+
+        function renderParentTodayPage(child, myKids) {
+            const log = getDailyLog(child.id, state.selectedDate);
+            const pn = log.parentNotes || {};
+            const lowStocks = (child.stocks || []).filter(s => s.status === 'low' || s.status === 'empty');
+
+            const childSwitcher = myKids.length > 1 ? `
+            <div class="flex gap-2">
+                ${myKids.map(k => `
+                    <button onclick="window.selectChild('${k.id}')" class="flex-1 py-2.5 px-3 rounded-2xl border-2 font-bold text-sm flex items-center justify-center gap-2 ${k.id === child.id ? 'bg-sage text-white border-sage-dark' : 'bg-warmwhite text-bark border-birch'}">
+                        <span>${escapeHtml(k.mascot || '🦊')}</span> ${escapeHtml(k.name)}
+                    </button>`).join('')}
+            </div>` : '';
+
+            const bagReminder = lowStocks.length > 0 ? `
+            <section class="bg-sun-light border border-sun/40 rounded-[24px] p-4 shadow-sm">
+                <h2 class="font-display font-bold text-sm text-bark mb-2">🎒 Pense-bête pour le sac</h2>
+                <div class="flex flex-wrap gap-1.5">
+                    ${lowStocks.map(s => `
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full ${s.status === 'empty' ? 'bg-peach text-white' : 'bg-warmwhite border border-sun/40 text-bark'}">
+                            ${escapeHtml(s.label)} · ${s.status === 'empty' ? 'À apporter' : 'Bientôt fini'}
+                        </span>`).join('')}
+                </div>
+            </section>` : '';
+
+            const morningCard = `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <h2 class="font-display font-bold text-base text-bark">💌 Infos du matin pour Nounou</h2>
+                    <button onclick="window.openParentNotesSheet()" class="px-3 py-1.5 rounded-xl bg-apricot text-white text-xs font-bold active:scale-95">
+                        ${(pn.night || pn.mood || pn.medTaken || pn.note) ? 'Modifier' : '+ Remplir'}
+                    </button>
+                </div>
+                ${(pn.night || pn.mood || pn.medTaken || pn.note) ? `
+                    <div class="space-y-1.5 text-xs">
+                        <div class="flex flex-wrap gap-1.5">
+                            ${pn.night ? `<span class="bg-linen border border-sand px-2.5 py-1 rounded-xl font-bold">🌙 ${escapeHtml(pn.night)}</span>` : ''}
+                            ${pn.mood ? `<span class="bg-linen border border-sand px-2.5 py-1 rounded-xl font-bold">😊 ${escapeHtml(pn.mood)}</span>` : ''}
+                        </div>
+                        ${pn.medTaken ? `<div class="bg-peach-light text-peach font-bold px-3 py-1.5 rounded-xl">💊 ${escapeHtml(pn.medName || 'Médicament')}${pn.medTime ? ` à ${escapeHtml(pn.medTime)}` : ''}</div>` : ''}
+                        ${pn.note ? `<p class="text-bark bg-linen rounded-xl p-2.5">${escapeHtml(pn.note)}</p>` : ''}
+                    </div>` : `<p class="text-xs text-taupe">Mauvaise nuit, rhume, prise de médicament ? Prévenez Nounou ici.</p>`}
+            </section>`;
+
+            return `
+                ${childSwitcher}
+                ${renderDateNavigator()}
+                ${bagReminder}
+                ${morningCard}
+                ${renderPhotosCard(child, false)}
+                ${renderMealsAndBottlesCard(log, false)}
+                ${renderNapsAndActivitiesCard(log, false)}
+                ${renderTimelineCard(log, false)}
+                ${renderStocksCard(child, false)}
+            `;
+        }
+
+        function renderParentFichePage(child) {
+            const h = child.habits || {};
+            const contacts = child.emergencyContacts || [];
+            return `
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm space-y-3">
+                <h2 class="font-display font-bold text-base text-bark">📋 Habitudes de ${escapeHtml(child.name)}</h2>
+                <div class="space-y-3 text-xs">
+                    <div>
+                        <label class="block font-bold text-taupe mb-1">🍽️ Habitudes alimentaires</label>
+                        <textarea id="hab_food" rows="2" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm text-bark focus:outline-none focus:border-sage" placeholder="Ex : purée lisse, boit au biberon tiède...">${escapeHtml(h.food || '')}</textarea>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-taupe mb-1">😴 Sommeil & doudou</label>
+                        <textarea id="hab_sleep" rows="2" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm text-bark focus:outline-none focus:border-sage" placeholder="Ex : tétine + doudou lapin, sieste vers 13h...">${escapeHtml(h.sleep || '')}</textarea>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-peach mb-1">⚠️ Allergies / Intolérances</label>
+                        <input id="hab_allergies" type="text" value="${escapeHtml(h.allergies || '')}" class="w-full bg-peach-light/50 border border-peach/30 rounded-2xl p-3 text-sm text-bark focus:outline-none focus:border-peach" placeholder="Aucune ou préciser...">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-taupe mb-1">📝 Autres informations</label>
+                        <textarea id="hab_notes" rows="2" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm text-bark focus:outline-none focus:border-sage" placeholder="Poussées dentaires, petites habitudes...">${escapeHtml(h.notes || '')}</textarea>
+                    </div>
+                    <button onclick="window.saveParentHabits()" class="w-full py-3 rounded-2xl bg-sage text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer les habitudes</button>
+                </div>
+            </section>
+
+            <section class="bg-warmwhite border border-birch rounded-[24px] p-4 shadow-warm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-display font-bold text-base text-bark">📞 Numéros d'urgence</h2>
+                    <button onclick="window.openEmergencyContactSheet()" class="px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-bold active:scale-95">+ Ajouter</button>
+                </div>
+                <div class="space-y-2">
+                    ${contacts.length > 0 ? contacts.map(c => `
+                        <div class="flex items-center justify-between gap-2 bg-linen border border-sand rounded-2xl p-3">
+                            <div class="min-w-0">
+                                <p class="font-bold text-sm text-bark truncate">${escapeHtml(c.relation || 'Contact')}${c.name ? ` · ${escapeHtml(c.name)}` : ''}</p>
+                                <p class="text-xs text-taupe font-mono">${escapeHtml(c.phone || 'Numéro à renseigner')}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="w-9 h-9 rounded-xl bg-sage text-white flex items-center justify-center"><i data-lucide="phone" class="w-4 h-4"></i></a>` : ''}
+                                <button onclick="window.openEmergencyContactSheet('${c.id}')" class="w-9 h-9 rounded-xl bg-warmwhite border border-birch text-bark flex items-center justify-center"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                <button onclick="window.deleteEmergencyContact('${c.id}')" class="w-9 h-9 rounded-xl bg-peach-light text-peach flex items-center justify-center"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>`).join('') : `<p class="text-xs text-taupe text-center py-2">Ajoutez les numéros à prévenir en cas d'urgence.</p>`}
+                </div>
+            </section>`;
+        }
+
+        // =========================================================================
+        // 11. BOTTOM-SHEETS & ACTIONS UTILISATEUR
+        // =========================================================================
+        function openSheet(title, bodyHtml) {
+            const root = document.getElementById('sheet-root');
+            root.innerHTML = `
+            <div onclick="window.closeSheet()" class="fixed inset-0 z-40 bg-bark/45 backdrop-blur-sm flex items-end justify-center">
+                <div onclick="event.stopPropagation()" class="sheet-up w-full max-w-lg bg-warmwhite rounded-t-[30px] border-t-2 border-birch p-5 max-h-[90vh] overflow-y-auto safe-bottom shadow-pill">
+                    <div class="w-10 h-1.5 bg-sand rounded-full mx-auto mb-4"></div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-display font-bold text-lg text-bark">${title}</h3>
+                        <button onclick="window.closeSheet()" class="w-8 h-8 rounded-full bg-linen flex items-center justify-center text-taupe">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    ${bodyHtml}
+                </div>
+            </div>`;
+            refreshIcons();
+        }
+
+        window.closeSheet = () => {
+            document.getElementById('sheet-root').innerHTML = '';
+        };
+
+        // --- Connexion / Navigation ---
+        window.pinDigit = (d) => {
+            if (state.pinBuffer.length >= 4) return;
+            state.pinBuffer += d;
+            render();
+            if (state.pinBuffer.length === 4) {
+                setTimeout(() => verifyPin(state.pinBuffer), 120);
+            }
+        };
+
+        window.pinBackspace = () => {
+            state.pinBuffer = state.pinBuffer.slice(0, -1);
+            state.pinError = false;
+            render();
+        };
+
+        window.quickLogin = (code) => {
+            state.pinBuffer = String(code);
+            verifyPin(String(code));
+        };
+
+        function verifyPin(code) {
+            if (code === state.config.nounouPin) {
+                state.role = 'nounou';
+                state.pinBuffer = '';
+                state.selectedChildId = getSortedChildren()[0]?.id || null;
+                saveSession();
+                showToast('Bonjour Maëly ☀️');
+                render();
+                return;
+            }
+            const parent = state.parents.find(p => p.code === code);
+            if (parent && parent.childIds?.length > 0) {
+                state.role = 'parent';
+                state.loggedParent = parent;
+                state.pinBuffer = '';
+                state.selectedChildId = parent.childIds[0];
+                saveSession();
+                showToast(`Bienvenue ${parent.name} ☀️`);
+                render();
+                return;
+            }
+            state.pinError = true;
+            showToast('Code inconnu, réessayez', 'error');
+            render();
+            setTimeout(() => { state.pinBuffer = ''; state.pinError = false; render(); }, 650);
+        }
+
+        window.toggleDemoCodes = () => { state.showDemoCodes = !state.showDemoCodes; render(); };
+        window.handleLogout = () => {
+            state.role = null;
+            state.loggedParent = null;
+            state.pinBuffer = '';
+            saveSession();
+            render();
+        };
+        window.setNounouTab = (t) => { state.nounouTab = t; render(); };
+        window.setParentTab = (t) => { state.parentTab = t; render(); };
+        window.setMealTab = (t) => { state.mealTab = t; render(); };
+        window.setActivityTab = (t) => { state.activityTab = t; render(); };
+        window.selectChild = (id) => { state.selectedChildId = id; state.accordionOpen = false; saveSession(); render(); };
+        window.toggleAccordion = () => { state.accordionOpen = !state.accordionOpen; render(); };
+        window.changeDate = (d) => { state.selectedDate = shiftDate(state.selectedDate, d); render(); };
+        window.goToday = () => { state.selectedDate = getTodayStr(); render(); };
+
+        window.forceSyncNow = async () => {
+            if (!supabaseClient || state.syncMode !== 'supabase') return;
+            try {
+                await loadFromSupabase();
+                render();
+                showToast('Synchronisé sur Supabase 🟢');
+            } catch (_) {
+                showToast('Impossible de synchroniser', 'error');
+            }
+        };
+
+        // --- Action Change ---
+        window.openChangeSheet = () => {
+            const now = getNowTime();
+            openSheet('🧷 Nouveau change', `
+                <div class="space-y-4">
+                    ${renderTimeWheelField('chg_time', 'Heure', now, { isAuto: true })}
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-2">Type de change</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            ${['Pipi', 'Selles', 'Mixte'].map((opt, idx) => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="chg_sub" value="${opt}" ${idx === 0 ? 'checked' : ''} class="peer sr-only">
+                                    <div class="py-3 rounded-2xl border-2 border-birch bg-linen text-center text-sm font-bold text-bark peer-checked:bg-sage peer-checked:text-white peer-checked:border-sage-dark transition">${opt}</div>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-3 bg-linen border border-birch rounded-2xl px-3.5 py-3 cursor-pointer">
+                        <input id="chg_creme" type="checkbox" class="w-5 h-5 accent-sage rounded">
+                        <span class="text-sm font-bold text-bark">Crème de change appliquée</span>
+                    </label>
+                    <input id="chg_note" type="text" placeholder="Remarque éventuelle (optionnel)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                    <button onclick="window.saveChange()" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer le change</button>
+                </div>`);
+        };
+
+        window.saveChange = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const sub = document.querySelector('input[name="chg_sub"]:checked')?.value || 'Pipi';
+            const time = document.getElementById('chg_time')?.value || getNowTime();
+            const creme = Boolean(document.getElementById('chg_creme')?.checked);
+            const note = document.getElementById('chg_note')?.value.trim() || '';
+            log.events = [{ id: uid('chg'), type: 'change', time, sub, creme, note }, ...log.events];
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast('Change enregistré 🧷');
+            render();
+        };
+
+        // --- Action Repas (Déjeuner / Goûter) ---
+        window.openMealSheet = (mealKey) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const existing = log.meals?.[mealKey] || {};
+            const isLunch = mealKey === 'lunch';
+            const defaultTime = existing.time || (isLunch ? '12:00' : '16:00');
+            const appetites = ['Très bien mangé', 'Bien mangé', 'Un peu', 'Peu mangé'];
+
+            openSheet(isLunch ? '🍽️ Déjeuner' : '🍎 Goûter', `
+                <div class="space-y-4">
+                    ${renderTimeWheelField('meal_time', 'Heure', defaultTime, { isAuto: !existing.time })}
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-1.5">Menu / Contenu</label>
+                        <textarea id="meal_menu" rows="3" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm" placeholder="${isLunch ? 'Ex : Purée carottes poulet + compote pomme' : 'Ex : Yaourt + compote poire + biscuit'}">${escapeHtml(existing.menu || '')}</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-1.5">Appétit</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            ${appetites.map((ap, i) => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="meal_app" value="${ap}" ${(existing.appetite ? existing.appetite === ap : i === 1) ? 'checked' : ''} class="peer sr-only">
+                                    <div class="py-2.5 px-2 rounded-2xl border-2 border-birch bg-linen text-center text-xs font-bold text-bark peer-checked:bg-apricot peer-checked:text-white peer-checked:border-apricot transition">${ap}</div>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <button onclick="window.saveMeal('${mealKey}')" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer</button>
+                </div>`);
+        };
+
+        window.saveMeal = async (mealKey) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const time = document.getElementById('meal_time')?.value || (mealKey === 'lunch' ? '12:00' : '16:00');
+            const menu = document.getElementById('meal_menu')?.value.trim() || '';
+            const appetite = document.querySelector('input[name="meal_app"]:checked')?.value || 'Bien mangé';
+            log.meals = { ...(log.meals || {}), [mealKey]: { time, menu, appetite } };
+            state.mealTab = mealKey;
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast(mealKey === 'lunch' ? 'Déjeuner enregistré 🍽️' : 'Goûter enregistré 🍎');
+            render();
+        };
+
+        window.deleteMeal = async (mealKey) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            if (log.meals) delete log.meals[mealKey];
+            await saveLogToDb(log);
+            showToast('Repas effacé');
+            render();
+        };
+
+        // --- Action Biberon ---
+        window.openBottleSheet = () => {
+            const now = getNowTime();
+            const presets = [90, 120, 150, 180, 210, 240];
+            openSheet('🍼 Nouveau biberon', `
+                <div class="space-y-4">
+                    ${renderTimeWheelField('bot_time', 'Heure', now, { isAuto: true })}
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-2">Quantité bue (ml)</label>
+                        <div class="grid grid-cols-3 gap-2 mb-2">
+                            ${presets.map(ml => `
+                                <button type="button" onclick="document.getElementById('bot_ml').value=${ml}" class="py-2 rounded-xl bg-skysoft-light border border-skysoft/30 text-xs font-extrabold text-bark active:scale-95">${ml} ml</button>`).join('')}
+                        </div>
+                        <input id="bot_ml" type="number" inputmode="numeric" value="150" class="w-full bg-linen border border-birch rounded-2xl p-3 text-base font-bold text-bark">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-1.5">Type de lait</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            ${['Lait infantile', 'Lait maternel', 'Lait entier'].map((lt, i) => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="bot_milk" value="${lt}" ${i === 0 ? 'checked' : ''} class="peer sr-only">
+                                    <div class="py-2 px-1.5 rounded-xl border-2 border-birch bg-linen text-center text-[11px] font-bold text-bark peer-checked:bg-skysoft peer-checked:text-white peer-checked:border-skysoft">${lt}</div>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <input id="bot_note" type="text" placeholder="Remarque (ex : bu en entier, rot ok)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                    <button onclick="window.saveBottle()" class="w-full py-3.5 rounded-2xl bg-skysoft text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer le biberon</button>
+                </div>`);
+        };
+
+        window.saveBottle = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const time = document.getElementById('bot_time')?.value || getNowTime();
+            const ml = Number(document.getElementById('bot_ml')?.value) || 0;
+            const milkType = document.querySelector('input[name="bot_milk"]:checked')?.value || 'Lait infantile';
+            const note = document.getElementById('bot_note')?.value.trim() || '';
+            if (ml <= 0) { showToast('Indiquez une quantité en ml', 'error'); return; }
+            log.bottles = [{ id: uid('bot'), time, ml, milkType, note }, ...(log.bottles || [])];
+            state.mealTab = 'bottle';
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast(`Biberon ${ml} ml enregistré 🍼`);
+            render();
+        };
+
+        window.deleteBottle = async (bottleId) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            log.bottles = (log.bottles || []).filter(b => b.id !== bottleId);
+            await saveLogToDb(log);
+            showToast('Biberon supprimé');
+            render();
+        };
+
+        // --- Action Sieste ---
+        window.openNapSheet = () => {
+            const now = getNowTime();
+            openSheet('😴 Nouvelle sieste', `
+                <div class="space-y-4">
+                    ${renderTimeWheelField('nap_start', 'Début', now, { isAuto: true })}
+                    ${renderTimeWheelField('nap_end', 'Fin (optionnel)', now, { isAuto: false })}
+                    <label class="flex items-center gap-2.5 text-xs font-bold text-taupe">
+                        <input id="nap_has_end" type="checkbox" class="w-4 h-4 accent-sage">
+                        Inclure l'heure de réveil
+                    </label>
+                    <div class="grid grid-cols-3 gap-2">
+                        ${['Paisible', 'Agitée', 'Courte'].map((q, i) => `
+                            <label class="cursor-pointer">
+                                <input type="radio" name="nap_q" value="${q}" ${i === 0 ? 'checked' : ''} class="peer sr-only">
+                                <div class="py-2.5 rounded-xl border-2 border-birch bg-linen text-center text-xs font-bold text-bark peer-checked:bg-skysoft peer-checked:text-white peer-checked:border-skysoft">${q}</div>
+                            </label>`).join('')}
+                    </div>
+                    <input id="nap_note" type="text" placeholder="Remarque (ex : endormi facilement)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                    <button onclick="window.saveNap()" class="w-full py-3.5 rounded-2xl bg-skysoft text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer la sieste</button>
+                </div>`);
+        };
+
+        window.saveNap = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const time = document.getElementById('nap_start')?.value || getNowTime();
+            const hasEnd = Boolean(document.getElementById('nap_has_end')?.checked);
+            const endTime = hasEnd ? (document.getElementById('nap_end')?.value || '') : '';
+            const quality = document.querySelector('input[name="nap_q"]:checked')?.value || 'Paisible';
+            const note = document.getElementById('nap_note')?.value.trim() || '';
+            log.events = [{ id: uid('nap'), type: 'nap', time, endTime, quality, note }, ...log.events];
+            state.activityTab = 'nap';
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast('Sieste enregistrée 😴');
+            render();
+        };
+
+        // --- Action Activité ---
+        window.openActivitySheet = () => {
+            const now = getNowTime();
+            const ideas = ['Promenade', 'Peinture / Dessin', 'Lecture / Comptines', 'Jeux libres', 'Motricité', 'Parc / Jardin', 'Musique'];
+            openSheet('🎨 Nouvelle activité', `
+                <div class="space-y-4">
+                    ${renderTimeWheelField('act_time', 'Heure', now, { isAuto: true })}
+                    <div class="flex flex-wrap gap-1.5">
+                        ${ideas.map(id => `<button type="button" onclick="document.getElementById('act_title').value='${id}'" class="px-3 py-1.5 rounded-xl bg-sun-light border border-sun/35 text-xs font-bold text-bark active:scale-95">${id}</button>`).join('')}
+                    </div>
+                    <input id="act_title" type="text" placeholder="Nom de l'activité" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-bold">
+                    <textarea id="act_note" rows="2" placeholder="Comment ça s'est passé ?" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm"></textarea>
+                    <button onclick="window.saveActivity()" class="w-full py-3.5 rounded-2xl bg-honey text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer l'activité</button>
+                </div>`);
+        };
+
+        window.saveActivity = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const time = document.getElementById('act_time')?.value || getNowTime();
+            const title = document.getElementById('act_title')?.value.trim() || 'Jeux & éveil';
+            const note = document.getElementById('act_note')?.value.trim() || '';
+            log.events = [{ id: uid('act'), type: 'activity', time, title, note }, ...log.events];
+            state.activityTab = 'activity';
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast('Activité enregistrée 🎨');
+            render();
+        };
+
+        // --- Action Santé ---
+        window.openHealthSheet = () => {
+            const now = getNowTime();
+            openSheet('🩺 Suivi santé', `
+                <div class="space-y-4">
+                    ${renderTimeWheelField('hea_time', 'Heure', now, { isAuto: true })}
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-taupe mb-1">Température (°C)</label>
+                            <input id="hea_temp" type="text" inputmode="decimal" placeholder="Ex : 37.2" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-taupe mb-1">Soin / Médicament</label>
+                            <input id="hea_med" type="text" placeholder="Ex : Sérum phi" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                        </div>
+                    </div>
+                    <textarea id="hea_note" rows="2" placeholder="Symptômes, nez qui coule, observation..." class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm"></textarea>
+                    <button onclick="window.saveHealth()" class="w-full py-3.5 rounded-2xl bg-peach text-white font-bold text-sm shadow-sm active:scale-[0.98]">Enregistrer</button>
+                </div>`);
+        };
+
+        window.saveHealth = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const time = document.getElementById('hea_time')?.value || getNowTime();
+            const temp = document.getElementById('hea_temp')?.value.trim() || '';
+            const med = document.getElementById('hea_med')?.value.trim() || '';
+            const note = document.getElementById('hea_note')?.value.trim() || '';
+            log.events = [{ id: uid('hea'), type: 'health', time, temp, med, note }, ...log.events];
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast('Suivi santé enregistré 🩺');
+            render();
+        };
+
+        window.deleteEvent = async (eventId) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            log.events = (log.events || []).filter(e => e.id !== eventId);
+            await saveLogToDb(log);
+            showToast('Supprimé');
+            render();
+        };
+
+        window.deleteTimelineItem = async (kind, id) => {
+            if (kind === 'lunch') return window.deleteMeal('lunch');
+            if (kind === 'snack') return window.deleteMeal('snack');
+            if (kind === 'bottle') return window.deleteBottle(id);
+            return window.deleteEvent(id);
+        };
+
+        // --- Action Photo ---
+        let pendingPhotoDataUrl = null;
+        window.openPhotoSheet = () => {
+            pendingPhotoDataUrl = null;
+            openSheet('📸 Ajouter une photo', `
+                <div class="space-y-4">
+                    <label class="block w-full border-2 border-dashed border-sage/50 bg-sage-light/50 rounded-2xl p-6 text-center cursor-pointer">
+                        <input id="pho_file" type="file" accept="image/*" class="sr-only" onchange="window.previewPhotoChoice(this)">
+                        <div id="pho_preview_box">
+                            <span class="text-3xl block mb-1">📷</span>
+                            <span class="text-sm font-bold text-sage-dark">Prendre ou choisir une photo</span>
+                        </div>
+                    </label>
+                    <input id="pho_caption" type="text" placeholder="Petite légende (optionnel)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                    <button id="pho_save_btn" onclick="window.savePhoto()" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm shadow-sm active:scale-[0.98]">Partager la photo</button>
+                </div>`);
+        };
+
+        window.previewPhotoChoice = async (input) => {
+            const file = input.files?.[0];
+            if (!file) return;
+            try {
+                pendingPhotoDataUrl = await compressImageFile(file);
+                const box = document.getElementById('pho_preview_box');
+                if (box) {
+                    box.innerHTML = `<img src="${pendingPhotoDataUrl}" class="max-h-48 mx-auto rounded-xl shadow-sm">`;
+                }
+            } catch (_) {
+                showToast('Impossible de charger cette photo', 'error');
+            }
+        };
+
+        window.savePhoto = async () => {
+            const child = getSelectedChild();
+            if (!child || !pendingPhotoDataUrl) {
+                showToast("Choisissez une photo d'abord", 'error');
+                return;
+            }
+            const caption = document.getElementById('pho_caption')?.value.trim() || '';
+            const photo = {
+                id: uid('pho'),
+                childId: child.id,
+                date: state.selectedDate,
+                time: getNowTime(),
+                timestamp: Date.now(),
+                caption,
+                dataUrl: pendingPhotoDataUrl
+            };
+            pendingPhotoDataUrl = null;
+            window.closeSheet();
+            await savePhotoToDb(photo);
+            showToast('Photo partagée 📸');
+            render();
+        };
+
+        window.deletePhoto = async (photoId) => {
+            await deletePhotoFromDb(photoId);
+            showToast('Photo supprimée');
+            render();
+        };
+
+        window.openLightbox = (photoId) => {
+            const p = state.photos.find(x => x.id === photoId);
+            if (!p) return;
+            document.getElementById('lightbox-root').innerHTML = `
+            <div onclick="window.closeLightbox()" class="fixed inset-0 z-50 bg-bark/90 flex flex-col items-center justify-center p-4">
+                <img src="${p.dataUrl}" class="max-w-full max-h-[80vh] rounded-2xl shadow-pill">
+                <p class="text-warmwhite text-sm font-bold mt-3">${escapeHtml(p.caption || p.time)}</p>
+            </div>`;
+        };
+        window.closeLightbox = () => { document.getElementById('lightbox-root').innerHTML = ''; };
+
+        // --- Stocks ---
+        window.cycleStock = async (stockId) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const order = ['ok', 'low', 'empty'];
+            const updated = {
+                ...child,
+                stocks: (child.stocks || []).map(s => {
+                    if (s.id !== stockId) return s;
+                    const next = order[(order.indexOf(s.status) + 1) % order.length];
+                    return { ...s, status: next };
+                })
+            };
+            await saveChildToDb(updated);
+            render();
+        };
+
+        window.openAddStockSheet = () => {
+            openSheet('🎒 Nouvel article de stock', `
+                <div class="space-y-4">
+                    <input id="stk_label" type="text" placeholder="Ex : Chaussons, Doliprane, Crème solaire..." class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-bold">
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="stk_cat" value="hygiene" checked class="peer sr-only">
+                            <div class="py-2.5 rounded-xl border-2 border-birch bg-linen text-center text-xs font-bold peer-checked:bg-sage peer-checked:text-white peer-checked:border-sage-dark">🧴 Hygiène & Soins</div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="stk_cat" value="vetements" class="peer sr-only">
+                            <div class="py-2.5 rounded-xl border-2 border-birch bg-linen text-center text-xs font-bold peer-checked:bg-sage peer-checked:text-white peer-checked:border-sage-dark">👕 Vêtements</div>
+                        </label>
+                    </div>
+                    <button onclick="window.saveNewStock()" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm">Ajouter</button>
+                </div>`);
+        };
+
+        window.saveNewStock = async () => {
+            const child = getSelectedChild();
+            const label = document.getElementById('stk_label')?.value.trim();
+            const category = document.querySelector('input[name="stk_cat"]:checked')?.value || 'hygiene';
+            if (!child || !label) return;
+            const updated = {
+                ...child,
+                stocks: [...(child.stocks || []), { id: uid('stk'), label, category, status: 'ok' }]
+            };
+            window.closeSheet();
+            await saveChildToDb(updated);
+            showToast('Article ajouté 🎒');
+            render();
+        };
+
+        // --- Transmissions Parents → Nounou ---
+        window.openParentNotesSheet = () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const pn = log.parentNotes || {};
+            const nights = ['Bonne nuit', 'Nuit agitée', 'Réveil tôt', 'Mauvaise nuit'];
+            const moods = ['En pleine forme', 'Fatigué(e)', 'Enrhumé(e)', 'Dents qui travaillent'];
+
+            openSheet('💌 Infos du matin', `
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-1.5">Comment s'est passée la nuit ?</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            ${nights.map(n => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="pn_night" value="${n}" ${pn.night === n ? 'checked' : ''} class="peer sr-only">
+                                    <div class="py-2 px-2 rounded-xl border-2 border-birch bg-linen text-center text-xs font-bold peer-checked:bg-sage peer-checked:text-white peer-checked:border-sage-dark">${n}</div>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-1.5">État ce matin</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            ${moods.map(m => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="pn_mood" value="${m}" ${pn.mood === m ? 'checked' : ''} class="peer sr-only">
+                                    <div class="py-2 px-2 rounded-xl border-2 border-birch bg-linen text-center text-xs font-bold peer-checked:bg-apricot peer-checked:text-white peer-checked:border-apricot">${m}</div>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <div class="bg-peach-light/60 border border-peach/30 rounded-2xl p-3 space-y-2.5">
+                        <label class="flex items-center gap-2.5 text-xs font-bold text-peach cursor-pointer">
+                            <input id="pn_med_taken" type="checkbox" ${pn.medTaken ? 'checked' : ''} onchange="document.getElementById('pn_med_fields').classList.toggle('hidden', !this.checked)" class="w-4 h-4 accent-peach">
+                            💊 Prise de médicament ce matin
+                        </label>
+                        <div id="pn_med_fields" class="${pn.medTaken ? '' : 'hidden'} space-y-2.5">
+                            <input id="pn_med_name" type="text" value="${escapeHtml(pn.medName || '')}" placeholder="Nom & dose (ex : Doliprane)" class="w-full bg-warmwhite border border-peach/30 rounded-xl p-2.5 text-sm">
+                            ${renderTimeWheelField('pn_med_time', 'Heure de prise', pn.medTime || getNowTime(), { isAuto: !pn.medTime })}
+                        </div>
+                    </div>
+                    <textarea id="pn_note" rows="2" placeholder="Message libre pour Nounou..." class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">${escapeHtml(pn.note || '')}</textarea>
+                    <button onclick="window.saveParentNotes()" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm">Envoyer à Nounou</button>
+                </div>`);
+        };
+
+        window.saveParentNotes = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const log = getDailyLog(child.id, state.selectedDate);
+            const medTaken = Boolean(document.getElementById('pn_med_taken')?.checked);
+            log.parentNotes = {
+                night: document.querySelector('input[name="pn_night"]:checked')?.value || '',
+                mood: document.querySelector('input[name="pn_mood"]:checked')?.value || '',
+                medTaken,
+                medName: medTaken ? (document.getElementById('pn_med_name')?.value.trim() || '') : '',
+                medTime: medTaken ? (document.getElementById('pn_med_time')?.value || '') : '',
+                note: document.getElementById('pn_note')?.value.trim() || ''
+            };
+            window.closeSheet();
+            await saveLogToDb(log);
+            showToast('Infos envoyées à Nounou 💌');
+            render();
+        };
+
+        // --- Habitudes & Urgences (Parents) ---
+        window.saveParentHabits = async () => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const updated = {
+                ...child,
+                habits: {
+                    food: document.getElementById('hab_food')?.value.trim() || '',
+                    sleep: document.getElementById('hab_sleep')?.value.trim() || '',
+                    allergies: document.getElementById('hab_allergies')?.value.trim() || '',
+                    notes: document.getElementById('hab_notes')?.value.trim() || ''
+                }
+            };
+            await saveChildToDb(updated);
+            showToast('Habitudes enregistrées ✅');
+            render();
+        };
+
+        window.openEmergencyContactSheet = (contactId = null) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const existing = contactId ? (child.emergencyContacts || []).find(c => c.id === contactId) : null;
+            openSheet(existing ? '📞 Modifier le contact' : "📞 Nouveau numéro d'urgence", `
+                <div class="space-y-3">
+                    <input id="ec_rel" type="text" value="${escapeHtml(existing?.relation || '')}" placeholder="Lien (ex : Maman, Papa, Pédiatre, Mamie)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-bold">
+                    <input id="ec_name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="Prénom / Nom (optionnel)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                    <input id="ec_phone" type="tel" value="${escapeHtml(existing?.phone || '')}" placeholder="Numéro de téléphone" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-mono">
+                    <button onclick="window.saveEmergencyContact('${contactId || ''}')" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm">Enregistrer</button>
+                </div>`);
+        };
+
+        window.saveEmergencyContact = async (contactId) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const relation = document.getElementById('ec_rel')?.value.trim() || 'Contact';
+            const name = document.getElementById('ec_name')?.value.trim() || '';
+            const phone = document.getElementById('ec_phone')?.value.trim() || '';
+            if (!phone) { showToast('Entrez un numéro de téléphone', 'error'); return; }
+            const list = [...(child.emergencyContacts || [])];
+            if (contactId) {
+                const i = list.findIndex(c => c.id === contactId);
+                if (i >= 0) list[i] = { id: contactId, relation, name, phone };
+            } else {
+                list.push({ id: uid('ec'), relation, name, phone });
+            }
+            window.closeSheet();
+            await saveChildToDb({ ...child, emergencyContacts: list });
+            showToast('Numéro enregistré 📞');
+            render();
+        };
+
+        window.deleteEmergencyContact = async (contactId) => {
+            const child = getSelectedChild();
+            if (!child) return;
+            const list = (child.emergencyContacts || []).filter(c => c.id !== contactId);
+            await saveChildToDb({ ...child, emergencyContacts: list });
+            showToast('Contact supprimé');
+            render();
+        };
+
+        // --- Gestion Familles (Nounou) ---
+        window.openChangeNounouPinSheet = () => {
+            openSheet('🔐 Modifier le code Nounou', `
+                <div class="space-y-4">
+                    <input id="new_nounou_pin" type="text" inputmode="numeric" maxlength="4" value="${escapeHtml(state.config.nounouPin)}" placeholder="4 chiffres" class="w-full bg-linen border border-birch rounded-2xl p-3 text-center font-mono text-2xl font-bold tracking-widest">
+                    <button onclick="window.saveNounouPin()" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm">Valider le nouveau code</button>
+                </div>`);
+        };
+
+        window.saveNounouPin = async () => {
+            const val = document.getElementById('new_nounou_pin')?.value.trim();
+            if (!/^\d{4}$/.test(val)) { showToast('Le code doit contenir 4 chiffres', 'error'); return; }
+            state.config.nounouPin = val;
+            window.closeSheet();
+            await saveConfigToDb();
+            showToast('Code Nounou mis à jour 🔐');
+            render();
+        };
+
+        window.openChildSheet = (childId = null) => {
+            const existing = childId ? state.children.find(c => c.id === childId) : null;
+            const selectedMascot = existing?.mascot || MASCOTS[0];
+            openSheet(existing ? `👶 Modifier ${escapeHtml(existing.name)}` : '👶 Nouvel enfant', `
+                <div class="space-y-4">
+                    <input id="ch_name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="Prénom de l'enfant" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-bold">
+                    <input id="ch_badge" type="text" value="${escapeHtml(existing?.badge || '')}" placeholder="Petit badge optionnel (ex : Test Déc.)" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm">
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-2">Mascotte</label>
+                        <div class="grid grid-cols-6 gap-2">
+                            ${MASCOTS.map(m => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="ch_mascot" value="${m}" ${m === selectedMascot ? 'checked' : ''} class="peer sr-only">
+                                    <div class="h-11 rounded-xl border-2 border-birch bg-linen flex items-center justify-center text-xl peer-checked:bg-sage-light peer-checked:border-sage">${m}</div>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <button onclick="window.saveChildForm('${childId || ''}')" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm">Enregistrer</button>
+                </div>`);
+        };
+
+        window.saveChildForm = async (childId) => {
+            const name = document.getElementById('ch_name')?.value.trim();
+            const badge = document.getElementById('ch_badge')?.value.trim() || '';
+            const mascot = document.querySelector('input[name="ch_mascot"]:checked')?.value || '🦊';
+            if (!name) { showToast('Indiquez un prénom', 'error'); return; }
+            const existing = childId ? state.children.find(c => c.id === childId) : null;
+            const childObj = existing ? { ...existing, name, badge, mascot } : {
+                id: uid('kid'),
+                name,
+                badge,
+                mascot,
+                color: state.children.length % CHILD_PALETTES.length,
+                sortOrder: state.children.length,
+                habits: { food: '', sleep: '', allergies: '', notes: '' },
+                stocks: createDefaultStocks(),
+                emergencyContacts: []
+            };
+            window.closeSheet();
+            await saveChildToDb(childObj);
+            showToast(`${name} enregistré(e) ✅`);
+            render();
+        };
+
+        window.confirmDeleteChild = (childId) => {
+            const c = state.children.find(x => x.id === childId);
+            if (!c) return;
+            openSheet('🗑️ Supprimer un profil', `
+                <div class="space-y-4">
+                    <p class="text-sm text-bark">Voulez-vous vraiment supprimer le profil de <strong>${escapeHtml(c.name)}</strong> ?</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="window.closeSheet()" class="py-3 rounded-2xl bg-linen border border-birch text-sm font-bold text-bark">Annuler</button>
+                        <button onclick="window.executeDeleteChild('${c.id}')" class="py-3 rounded-2xl bg-peach text-white text-sm font-bold">Supprimer</button>
+                    </div>
+                </div>`);
+        };
+
+        window.executeDeleteChild = async (childId) => {
+            window.closeSheet();
+            await deleteChildFromDb(childId);
+            showToast('Profil supprimé');
+            render();
+        };
+
+        window.openParentSheet = (parentId = null) => {
+            const existing = parentId ? state.parents.find(p => p.id === parentId) : null;
+            const kids = getSortedChildren();
+            const suggestedCode = existing?.code || String(Math.floor(1000 + Math.random() * 9000));
+            openSheet(existing ? '👨‍👩‍👧 Modifier le profil parent' : '👨‍👩‍👧 Nouveau profil parent', `
+                <div class="space-y-4">
+                    <input id="par_name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="Ex : Parents d'Hadrien" class="w-full bg-linen border border-birch rounded-2xl p-3 text-sm font-bold">
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-1">Code d'accès (4 chiffres)</label>
+                        <input id="par_code" type="text" inputmode="numeric" maxlength="4" value="${escapeHtml(suggestedCode)}" class="w-full bg-linen border border-birch rounded-2xl p-3 font-mono text-lg font-bold tracking-widest">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-taupe mb-2">Enfant(s) visible(s) par ce parent</label>
+                        <div class="space-y-1.5">
+                            ${kids.map(k => `
+                                <label class="flex items-center gap-3 bg-linen border border-sand rounded-xl px-3 py-2 cursor-pointer">
+                                    <input type="checkbox" name="par_kids" value="${k.id}" ${(existing?.childIds || []).includes(k.id) ? 'checked' : ''} class="w-4 h-4 accent-sage">
+                                    <span class="text-sm font-bold text-bark">${escapeHtml(k.mascot || '🦊')} ${escapeHtml(k.name)}</span>
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <button onclick="window.saveParentForm('${parentId || ''}')" class="w-full py-3.5 rounded-2xl bg-sage text-white font-bold text-sm">Enregistrer</button>
+                </div>`);
+        };
+
+        window.saveParentForm = async (parentId) => {
+            const name = document.getElementById('par_name')?.value.trim();
+            const code = document.getElementById('par_code')?.value.trim();
+            const childIds = Array.from(document.querySelectorAll('input[name="par_kids"]:checked')).map(el => el.value);
+            if (!name) { showToast('Indiquez un nom de profil', 'error'); return; }
+            if (!/^\d{4}$/.test(code)) { showToast('Le code doit contenir 4 chiffres', 'error'); return; }
+            if (code === state.config.nounouPin) { showToast('Ce code est déjà celui de Nounou', 'error'); return; }
+            if (childIds.length === 0) { showToast('Sélectionnez au moins un enfant', 'error'); return; }
+
+            const obj = { id: parentId || uid('par'), name, code, childIds };
+            window.closeSheet();
+            await saveParentToDb(obj);
+            showToast('Profil parent enregistré 👨‍👩‍👧');
+            render();
+        };
+
+        window.confirmDeleteParent = (parentId) => {
+            const p = state.parents.find(x => x.id === parentId);
+            if (!p) return;
+            openSheet('🗑️ Supprimer un accès parent', `
+                <div class="space-y-4">
+                    <p class="text-sm text-bark">Voulez-vous vraiment supprimer l'accès de <strong>${escapeHtml(p.name)}</strong> ?</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="window.closeSheet()" class="py-3 rounded-2xl bg-linen border border-birch text-sm font-bold text-bark">Annuler</button>
+                        <button onclick="window.executeDeleteParent('${p.id}')" class="py-3 rounded-2xl bg-peach text-white text-sm font-bold">Supprimer</button>
+                    </div>
+                </div>`);
+        };
+
+        window.executeDeleteParent = async (parentId) => {
+            window.closeSheet();
+            await deleteParentFromDb(parentId);
+            showToast('Accès parent supprimé');
+            render();
+        };
+
+        window.copyParentCode = async (parentId) => {
+            const p = state.parents.find(x => x.id === parentId);
+            if (!p) return;
+            const text = `Bonjour ! Voici le lien pour suivre le carnet sur ${APP_NAME} : ${window.location.href}\nVotre code d'accès personnel : ${p.code}`;
+            const ok = await copyToClipboard(text);
+            if (ok) showToast('Invitation copiée 📋');
+            else showToast(`Code : ${p.code}`, 'info');
+        };
+
+        // --- Guide SQL Supabase ---
+        window.openSupabaseGuide = () => {
+            const errBlock = state.lastSyncError ? `
+                <div class="bg-peach-light border border-peach/30 rounded-2xl p-3 text-peach font-bold">
+                    ⚠️ Détail erreur Supabase : <span class="font-mono font-normal">${escapeHtml(state.lastSyncError)}</span>
+                </div>` : '';
+            openSheet('☁️ Configuration SQL Supabase', `
+                <div class="space-y-3 text-xs text-bark">
+                    ${errBlock}
+                    <p>Si la pastille indique <strong>Démo locale</strong>, collez ce script dans <strong>Supabase → SQL Editor → New query</strong> puis cliquez sur <strong>Run</strong> :</p>
+                    <pre class="bg-linen border border-birch rounded-2xl p-3 text-[10px] font-mono overflow-x-auto max-h-56">${escapeHtml(SUPABASE_SQL_SCHEMA)}</pre>
+                    <button onclick="window.copySqlSchema()" class="w-full py-3 rounded-2xl bg-sage text-white font-bold text-sm">📋 Copier le script SQL</button>
+                </div>`);
+        };
+
+        window.copySqlSchema = async () => {
+            const ok = await copyToClipboard(SUPABASE_SQL_SCHEMA);
+            if (ok) showToast('Script SQL copié 📋');
+            else showToast('Copiez le texte manuellement', 'info');
+        };
+
+        // =========================================================================
+        // 12. RENDU PRINCIPAL
+        // =========================================================================
+        function render() {
+            const app = document.getElementById('app');
+            if (!app || !state.ready) return;
+
+            if (state.role === 'nounou') {
+                app.innerHTML = renderNounouApp();
+            } else if (state.role === 'parent') {
+                app.innerHTML = renderParentApp();
+            } else {
+                app.innerHTML = renderLoginScreen();
+            }
+            refreshIcons();
+        }
+
+        // Lancement de l'application
+        initApp();
+    </script>
+</body>
+</html>
